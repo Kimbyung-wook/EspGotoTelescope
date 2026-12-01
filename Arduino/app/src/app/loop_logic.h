@@ -6,6 +6,8 @@
 #include "app_state.h"
 #include "sky.h"
 #include "tracking.h"
+#include "../estimation/attitude_estimator.h"
+#include "../estimation/attitude_ekf.h"
 #include "../estimation/calibration.h"
 #include "../location/location.h"
 #include "../gps/gps_link.h"
@@ -19,6 +21,22 @@ inline void correctImu(Telemetry& t, const UiState& st) {
                                          st.cfg.accel_bias, st.cfg.accel_scale);
   t.imu.roll_acc_deg = rollFromAccelDeg(t.imu.corr);
   t.imu.pitch_acc_deg = pitchFromAccelDeg(t.imu.corr);
+}
+
+// Both filters' roll/pitch into the telemetry; the one chosen in Settings
+// (Att filter) is the estimate the rest of the program uses.
+inline void publishAttitude(Telemetry& t, const UiState& st,
+                            const AttitudeEstimator& cf, const AttitudeEkf& ekf) {
+  t.imu.roll_cf_deg = cf.rollDeg();
+  t.imu.pitch_cf_deg = cf.pitchDeg();
+  t.imu.roll_ekf_deg = ekf.rollDeg();
+  t.imu.pitch_ekf_deg = ekf.pitchDeg();
+  t.imu.roll_ekf_sd_deg = ekf.rollSdDeg();
+  t.imu.pitch_ekf_sd_deg = ekf.pitchSdDeg();
+  for (int i = 0; i < 3; i++) t.imu.ekf_bias_dps[i] = ekf.biasDps(i);
+  const bool use_ekf = st.cfg.att_filter == config::ATT_FILTER_EKF;
+  t.imu.roll_est_deg = use_ekf ? t.imu.roll_ekf_deg : t.imu.roll_cf_deg;
+  t.imu.pitch_est_deg = use_ekf ? t.imu.pitch_ekf_deg : t.imu.pitch_cf_deg;
 }
 
 // A clock set to 'jd' at millis() 'set_ms', running with millis(): jd_ut and the

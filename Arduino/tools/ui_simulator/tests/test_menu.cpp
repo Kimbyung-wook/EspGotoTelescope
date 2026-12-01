@@ -6,6 +6,7 @@
 // button is tested by the unit tests (test/test_ui.cpp), not repeated here.
 // Build and run with ../run_tests.sh.
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -262,10 +263,9 @@ void test_imu_screens() {
   s.click();
   // estimator output is checked in test_att_estimator_*; here the raw rows
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 4, "aR    0.00 aP   30.00");
-  EXPECT_LINE(s, 5, "Wx        1.25000 DPS");
-  EXPECT_LINE(s, 6, "Wy       -0.50000 DPS");
-  EXPECT_LINE(s, 7, "Wz       15.00000 DPS");
+  EXPECT_LINE(s, 2, "deg     roll    pitch");
+  EXPECT_LINE(s, 5, " Acc+0.00000 +30.0000");
+  EXPECT_LINE(s, 7, "W +1.25 -0.50+15.00");
 }
 
 // Moon from src/astro: default GPS 2026-11-21 12:00:00 UT, Seoul (host values of targetState)
@@ -316,37 +316,39 @@ void test_gyro_bias_calibration() {
   EXPECT_LINE(s, 6, "bWy    -0.25000 dps");
 }
 
-// Reads the number in "ROLL   %10.5f DEG" / "PITCH  %10.5f DEG".
-double valueOf(const char* line) {
-  double v = 0;
-  const char* p = line;
-  while (*p && *p != ' ') p++;
-  std::sscanf(p, "%lf", &v);
-  return v;
-}
+// Att.Estimator rows "*CF +12.3456 -1.23456": roll in columns 4..11, pitch 13..20
+double rollOf(const char* line)  { return std::atof(line + 4); }
+double pitchOf(const char* line) { return std::atof(line + 13); }
 
 void openAttEst(Sim& s) { openMain(s, 2); s.rotate(5); s.click(); }
 
 // The complementary filter (tau 1 s) starts at the first accelerometer tilt
-// and then follows a tilt step with a 1 s time constant.
+// and then follows a tilt step with a 1 s time constant. The EKF (no gyro
+// motion, accelerometer noise far below the step) moves to the new tilt
+// within a few frames.
 void test_att_estimator_converges() {
   Sim s;
   s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0,\"wy\":0,\"wz\":0}}");
   s.boot();
   openAttEst(s);
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 3, "PITCH     0.00000 DEG");   // level
+  EXPECT_LINE(s, 3, "*CF +0.00000 +0.00000");   // level; '*' = in use (default)
+  EXPECT_LINE(s, 4, " EKF+0.00000 +0.00000");
   s.send("{\"type\":\"sensors\",\"imu\":{\"ax\":-4.903325,\"az\":8.492806}}");
   s.tick(1);
-  EXPECT_LINE(s, 4, "aR    0.00 aP   30.00");
-  double first = valueOf(s.line(3));
+  EXPECT_LINE(s, 5, " Acc+0.00000 +30.0000");
+  double first = pitchOf(s.line(3));
   CHECK(std::fabs(first - 30.0 * (1.0 - std::exp(-0.1))) < 0.05);   // one step
   s.tick(10);    // 1 s: ~63 %
-  double one_tau = valueOf(s.line(3));
+  double one_tau = pitchOf(s.line(3));
   CHECK(one_tau > 17.0 && one_tau < 22.0);
+  CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.5);   // EKF already there
   s.tick(100);   // 10 s
-  CHECK(std::fabs(valueOf(s.line(3)) - 30.0) < 0.01);
-  CHECK(std::fabs(valueOf(s.line(2))) < 0.01);
+  CHECK(std::fabs(pitchOf(s.line(3)) - 30.0) < 0.01);
+  CHECK(std::fabs(rollOf(s.line(3))) < 0.01);
+  CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.05);
+  CHECK(std::fabs(rollOf(s.line(4))) < 0.01);
+  CHECK(pitchOf(s.line(6)) > 0.0 && pitchOf(s.line(6)) < 0.5);   // EKF 1 sigma
 }
 
 // After the gyro bias calibration, the estimator rows show bias-free rates.
@@ -355,7 +357,7 @@ void test_att_estimator_uses_gyro_bias() {
   s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0.5,\"wy\":-0.25,\"wz\":0.125}}");
   s.boot();
   openAttEst(s);
-  EXPECT_LINE(s, 5, "Wx        0.50000 DPS");   // no bias yet
+  CHECK(std::strncmp(s.line(7), "W +0.50 -0.25", 13) == 0);   // no bias yet
   s.click();
   s.rotate(10); s.click();   // Back
   openMain(s, 3);
@@ -366,9 +368,7 @@ void test_att_estimator_uses_gyro_bias() {
   s.rotate(2); s.click();    // Back
   openAttEst(s);
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 5, "Wx        0.00000 DPS");
-  EXPECT_LINE(s, 6, "Wy        0.00000 DPS");
-  EXPECT_LINE(s, 7, "Wz        0.00000 DPS");
+  EXPECT_LINE(s, 7, "W +0.00 +0.00 +0.00");
 }
 
 // DES-PA: the tube altitude against the latitude; the motor is stopped meanwhile.
@@ -456,7 +456,7 @@ void test_settings_survive_reset() {
   EXPECT_LINE(s, 3, "RAduty     +40.0 PWM");
   EXPECT_LINE(s, 7, " Motor dir Normal");   // not saved: only RAduty was
 
-  s.rotate(6);
+  s.rotate(7);
   s.click();                 // Reset defaults?
   CHECK(std::strcmp(s.line(7) + 1, "Reset? click again") == 0);   // literal "?" : skip the cursor only
   s.click();                 // confirmed

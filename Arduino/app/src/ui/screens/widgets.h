@@ -2,6 +2,8 @@
 #ifndef _UI_SCREENS_WIDGETS_H_
 #define _UI_SCREENS_WIDGETS_H_
 #include "../screen_manager.h"
+#include <stdio.h>
+#include <string.h>
 
 // Pieces the screens are built from: cursors, a two-way choice, and PageScreen
 // (a page of info lines followed by items).
@@ -30,6 +32,21 @@ private:
   int rows_;
   int sel_ = 0;
 };
+
+// Signed value in exactly 8 characters: 5 decimals while it fits, fewer for
+// large values (-999.0 -> "-999.000"), clamped beyond +-9999999.
+inline const char* fit8(char (&buf)[12], float v) {
+  if (!(v == v) || v == 0.0f) v = 0.0f;         // NaN, and -0 shown as +0
+  if (v > 9999999.0f) v = 9999999.0f;
+  if (v < -9999999.0f) v = -9999999.0f;
+  for (int dec = 5; dec >= 0; dec--) {
+    snprintf(buf, sizeof(buf), "%+8.*f", dec, v);
+    if (strlen(buf) <= 8) break;
+  }
+  return buf;
+}
+
+inline float clampAbs(float v, float lim) { return v > lim ? lim : (v < -lim ? -lim : v); }
 
 // Scroll window over 'total' lines (info lines, then items): first line shown so
 // that 'cursor_line' is visible, on the last row at most.

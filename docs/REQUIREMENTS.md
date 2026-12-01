@@ -67,9 +67,9 @@
 
 | ID | 설계 | 근거 |
 |---|---|---|
-| **DES-ATT-01** | 자세 추정기는 보정된 가속도(DES-CAL-05)와 보정된 자이로(DES-CAL-03)를 받습니다. Roll/Pitch는 지금의 상보필터(τ = 1 s)를 그대로 씁니다. | REQ-ATT-01 |
+| **DES-ATT-01** | 자세 추정기는 보정된 가속도(DES-CAL-05)와 보정된 자이로(DES-CAL-03)를 받습니다. Roll/Pitch는 상보필터(τ = 1 s)와 확장 칼만 필터(EKF, [ATTITUDE_EKF.md](ATTITUDE_EKF.md)) 둘 다 돌리고, 5Settings의 `Att filter`로 고른 쪽을 씁니다. EKF의 잡음은 보정에서 잰 표준편차(Gyro Bias sd, Accel 6-pos sd)입니다. | REQ-ATT-01 |
 | **DES-ATT-02** | Yaw(방위)는 기울기 보정한 지자기 방위(DES-MAG-03)와 자이로 적분을 같은 상보필터로 합칩니다. 지자기만 쓰는 것보다 흔들림이 적습니다. | REQ-ATT-01, REQ-MAG-01 |
-| **DES-ATT-03** | 7 Att.Estimator 화면에 Yaw를 추가합니다. 칼만 필터(R/Q/K)로 바꾸는 것은 실물 잡음을 본 뒤 정합니다. | REQ-ATT-01 |
+| **DES-ATT-03** | Att.Estimator 화면에 Yaw를 추가합니다. Roll/Pitch는 CF와 EKF 값을 나란히 보여 줍니다. | REQ-ATT-01 |
 
 ### 3.4 지자기와 방위각 (MAG)
 

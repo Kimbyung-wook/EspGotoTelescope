@@ -17,7 +17,7 @@ from web_bridge import firmware_version
 TITLES = ["*1Target", "*2Polar Align", "*3Status", "*4Calibration", "*5Settings",
           "*6RA Speed", " "]   # Sleep blanks the title line
 # rotations from the first row to Back/Quit; None = click leaves
-EXIT_ROTATE = [5, 1, 7, 2, 7, 2, None]
+EXIT_ROTATE = [5, 1, 7, 2, 8, 2, None]
 
 failures = 0
 verbose = False

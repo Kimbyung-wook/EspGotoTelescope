@@ -139,7 +139,7 @@ static const int TO_BACK[SimpleGoToUi::MAIN_ITEMS] = {
   1,   // Polar Align : Confirm, Back
   7,   // Status : 7 screens, Back
   2,   // Calibration : Gyro, Accel, Back
-  7,   // Settings : 8 items
+  8,   // Settings : 9 items
   2,   // RA Speed : RRcmd, RRate, Quit
   0,   // Sleep : click wakes
 };
@@ -180,6 +180,30 @@ TEST(ui_raw_and_calibrated_acc_gyro) {
   CHECK_STR(u.f.lines[1], "*Calib.Acc/Gyro");
   CHECK_STR(u.f.lines[2], "Ax       0.05000 mpss");
   CHECK_STR(u.f.lines[5], "Wx      -0.25000 dps");
+}
+
+// Att.Estimator: both filters side by side, '*' on the one Settings chose
+TEST(ui_att_estimator_compares_both_filters) {
+  UiFixture u;
+  ImuState& m = u.ctx.tel.imu;
+  m.roll_cf_deg = 1.5f; m.pitch_cf_deg = -30.25f;
+  m.roll_ekf_deg = 1.25f; m.pitch_ekf_deg = -30.0f;
+  m.roll_acc_deg = 1.0f; m.pitch_acc_deg = -29.75f;
+  m.roll_ekf_sd_deg = 0.05f; m.pitch_ekf_sd_deg = 0.0625f;
+  m.corr.wx = 0.5f; m.corr.wy = -0.25f; m.corr.wz = 12.0f;
+  u.open(2);
+  u.step(5); u.click();
+  CHECK_STR(u.f.lines[1], "*Att.Estimator");
+  CHECK_STR(u.f.lines[2], "deg     roll    pitch");
+  CHECK_STR(u.f.lines[3], "*CF +1.50000 -30.2500");
+  CHECK_STR(u.f.lines[4], " EKF+1.25000 -30.0000");
+  CHECK_STR(u.f.lines[5], " Acc+1.00000 -29.7500");
+  CHECK_STR(u.f.lines[6], " sd +0.05000 +0.06250");
+  CHECK_STR(u.f.lines[7], "W +0.50 -0.25+12.00");
+  u.ctx.state.cfg.att_filter = config::ATT_FILTER_EKF;
+  u.step();
+  CHECK_STR(u.f.lines[3], " CF +1.50000 -30.2500");
+  CHECK_STR(u.f.lines[4], "*EKF+1.25000 -30.0000");
 }
 
 TEST(ui_status_menu_and_info_screens) {
@@ -270,9 +294,11 @@ TEST(ui_gyro_calibration_apply_stops_motor_while_open) {
   CHECK_STR(u.f.lines[4], "Wy -0.20000 +0.00000");
   CHECK(u.has(7, "Apply") && u.has(7, "Discard"));
   CHECK(u.ctx.state.cfg.gyro_bias[0] == 0.0f);       // not used before Apply
+  u.ctx.state.cfg.gyro_sd[0] = 9.0f;             // from an earlier calibration
   u.click();                                     // Apply
   CHECK(u.ctx.state.settings_save_request);
   CHECK_NEAR(u.ctx.state.cfg.gyro_bias[0], 0.5, 1e-4);
+  CHECK(u.ctx.state.cfg.gyro_sd[0] == 0.0f);     // sd of this (steady) measurement, for the EKF
   CHECK_NEAR(u.ctx.state.cfg.gyro_bias[1], -0.2, 1e-4);
   CHECK(u.ui.manager().depth() == 2);
   CHECK(!u.ctx.state.motor_inhibit);             // the motor may run again
@@ -341,8 +367,10 @@ TEST(ui_accel_calibration_result_in_gyro_layout) {
   CHECK_STR(u.f.lines[5], "Az +0.00000 +0.00000");
   CHECK_STR(u.f.lines[6], "s1.0000 1.0000 1.0000");
   CHECK(u.has(7, "Apply") && u.has(7, "Discard"));
+  u.ctx.state.cfg.accel_sd[2] = 9.0f;
   u.click();                                     // Apply
   CHECK_NEAR(u.ctx.state.cfg.accel_bias[0], 0.1, 1e-4);
+  CHECK(u.ctx.state.cfg.accel_sd[2] == 0.0f);    // noise of these (steady) poses, for the EKF
   CHECK(u.ctx.state.settings_save_request);
 }
 
@@ -532,6 +560,12 @@ TEST(ui_settings_items_and_scrolling) {
   CHECK(u.cursorAt(4) != ' ');
   u.step(4); u.click(); u.step(-30); u.click();  // tolerance clamps at 0.1
   CHECK_NEAR(u.ctx.state.cfg.guide_tolerance_deg, 0.1, 1e-5);
+  u.step(1);                                     // Att filter : CF <-> EKF
+  CHECK_STR(u.f.lines[7] + 1, "Att filter CF");
+  u.click();
+  CHECK(u.ctx.state.cfg.att_filter == config::ATT_FILTER_EKF);
+  CHECK_STR(u.f.lines[7] + 1, "Att filter EKF");
+  CHECK(!u.ctx.state.settings_save_request);     // kept by Save, like Motor dir
   u.step(1); u.click();                          // Save
   CHECK(u.ctx.state.settings_save_request);
 }
@@ -539,7 +573,7 @@ TEST(ui_settings_items_and_scrolling) {
 TEST(ui_settings_reset_needs_a_second_click) {
   UiFixture u;
   u.open(4);
-  u.step(6); u.click();                          // Reset defaults : first click
+  u.step(7); u.click();                          // Reset defaults : first click
   CHECK_STR(u.f.lines[7] + 1, "Reset? click again");
   CHECK(!u.ctx.state.settings_reset_request);
   u.step(1); u.step(-1);                         // turning cancels

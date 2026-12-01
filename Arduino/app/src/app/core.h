@@ -13,6 +13,7 @@
 #include "../astro/target_tracker.h"
 #include "../config/settings.h"
 #include "../estimation/attitude_estimator.h"
+#include "../estimation/attitude_ekf.h"
 #include "../location/location.h"
 #include "../ui/frame.h"
 #include "../ui/simplegoto_ui.h"
@@ -61,7 +62,8 @@ class Core {
   unsigned long est_us_ = 0, astro_us_ = 0;   // last measured (shown one frame later)
   SimpleGoToUi ui_;
   UiContext ctx_;
-  AttitudeEstimator att_est_;
+  AttitudeEstimator att_est_;   // complementary filter
+  AttitudeEkf att_ekf_;
   astro::TargetTracker moon_tracker_;     // Moon (lunar rate), once per second
   astro::TargetTracker target_tracker_;   // 1Target, once per second
   loc::LastGpsRecorder last_gps_;         // DES-LOC-02

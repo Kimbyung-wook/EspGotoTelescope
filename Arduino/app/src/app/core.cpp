@@ -13,6 +13,7 @@ Core::Core(float loop_hz, MicrosFn micros)
 config::LoadResult Core::begin(config::SettingsStore& store) {
   const config::LoadResult r = loadSettings(store, ctx_);
   att_est_.begin(ATT_EST_TAU_S, 1.0f / loop_hz_);
+  att_ekf_.begin(1.0f / loop_hz_);
   return r;
 }
 
@@ -36,9 +37,10 @@ void Core::step(const FrameInput& in, Frame& frame) {
   // Estimation
   const unsigned long est_start = micros_ ? micros_() : 0;
   att_est_.update(t.imu.corr);
+  att_ekf_.setNoise(st.cfg.gyro_sd, st.cfg.accel_sd);   // from the calibrations
+  att_ekf_.update(t.imu.corr);
   if (micros_) est_us_ = micros_() - est_start;
-  t.imu.roll_est_deg = att_est_.rollDeg();
-  t.imu.pitch_est_deg = att_est_.pitchDeg();
+  publishAttitude(t, st, att_est_, att_ekf_);
 
   // Phone time from the remote UI page (DES-LOC-05), then position and time in use
   if (in.phone_time) setPhoneClock(st, t.now_ms, in.phone_unix_s, in.phone_ms);

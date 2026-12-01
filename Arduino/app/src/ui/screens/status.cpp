@@ -48,14 +48,18 @@ void ImuCalibStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/
 }
 
 void AttEstScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  const Telemetry& t = ctx.tel;
+  // Roll and pitch [deg] of both filters side by side ('*' = the one in use,
+  // Settings > Att filter), tilt from gravity only, the EKF 1 sigma, gyro rates
+  const ImuState& m = ctx.tel.imu;
+  const bool ekf = ctx.state.cfg.att_filter == config::ATT_FILTER_EKF;
+  char r[12], p[12];
   renderTitle(f);
-  f.set(2, "ROLL   %10.5f DEG", t.imu.roll_est_deg);
-  f.set(3, "PITCH  %10.5f DEG", t.imu.pitch_est_deg);
-  f.set(4, "aR %7.2f aP %7.2f", t.imu.roll_acc_deg, t.imu.pitch_acc_deg);
-  f.set(5, "Wx     %10.5f DPS", t.imu.corr.wx);
-  f.set(6, "Wy     %10.5f DPS", t.imu.corr.wy);
-  f.set(7, "Wz     %10.5f DPS", t.imu.corr.wz);
+  f.set(2, "deg     roll    pitch");
+  f.set(3, "%cCF %s %s", ekf ? ' ' : '*', fit8(r, m.roll_cf_deg), fit8(p, m.pitch_cf_deg));
+  f.set(4, "%cEKF%s %s", ekf ? '*' : ' ', fit8(r, m.roll_ekf_deg), fit8(p, m.pitch_ekf_deg));
+  f.set(5, " Acc%s %s", fit8(r, m.roll_acc_deg), fit8(p, m.pitch_acc_deg));
+  f.set(6, " sd %s %s", fit8(r, m.roll_ekf_sd_deg), fit8(p, m.pitch_ekf_sd_deg));
+  f.set(7, "W%+6.2f%+6.2f%+6.2f", clampAbs(m.corr.wx, 99.99f), clampAbs(m.corr.wy, 99.99f), clampAbs(m.corr.wz, 99.99f));
 }
 
 void HealthScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {

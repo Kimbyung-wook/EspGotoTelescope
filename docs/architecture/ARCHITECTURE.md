@@ -69,7 +69,8 @@ flowchart TB
   end
 
   subgraph EST["추정"]
-    ATT["estimation/attitude_estimator"]
+    ATT["estimation/attitude_estimator<br/>상보필터"]
+    EKF["estimation/attitude_ekf<br/>확장 칼만 필터"]
     FLT["estimation/filter"]
     BIAS["estimation/bias_calibrator"]
   end
@@ -111,7 +112,7 @@ flowchart TB
   end
 
   APP --> CFG & OLED & GPS & IMU & ROT & MOT & CORE & TT & LT
-  CORE --> LOOP & BIND & ATT & TUI
+  CORE --> LOOP & BIND & ATT & EKF & TUI
   LOOP --> SKY & TRK & STATE
   SKY --> MTRK --> ASTRO
   SKY & TRK & BIND --> STATE
@@ -120,6 +121,7 @@ flowchart TB
   IMU --> L_ICM & IMUD
   ROT --> ROTD
   ATT --> FLT & IMUD
+  EKF --> IMUD
   TUI --> SCRS --> MGR --> SCR
   SCRS --> BIAS & TRK
   SCR --> FRM & STATE
@@ -142,7 +144,7 @@ flowchart LR
   GPSDEV["GPS UART"] --> SEN["② 센서<br/>gps.read · imu.read"]
   IMUDEV["ICM20948"] --> SEN
   SEN --> TEL["③ Telemetry 갱신<br/>imu · imu_corr(바이어스 제거)"]
-  TEL --> ESTI["④ 자세 추정<br/>상보필터 τ = 1 s"]
+  TEL --> ESTI["④ 자세 추정<br/>상보필터 τ = 1 s · EKF<br/>(Att filter로 하나 사용)"]
   ESTI --> MOON["④' 달 · 추적 대상 위치<br/>1 s마다, GPS fix 있을 때"]
   MOON --> UISTEP["⑤ ui.step<br/>Frame 8×21"]
   IN --> UISTEP

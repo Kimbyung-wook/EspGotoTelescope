@@ -49,7 +49,14 @@ struct Settings {
 
   // Added after the first layout (still version 1: older images leave it 0)
   bool    manual_set;            // manual_lat/lon/alt were entered (DES-LOC-01)
+
+  // Attitude filter and the sensor noise measured by the calibrations (0 = not measured)
+  uint8_t att_filter;            // ATT_FILTER_CF / ATT_FILTER_EKF
+  float   gyro_sd[3];            // [deg/s]  Gyro Bias sd
+  float   accel_sd[3];           // [m/s^2]  Accel 6-pos sd (mean over the six poses)
 };
+
+enum AttFilter : uint8_t { ATT_FILTER_CF = 0, ATT_FILTER_EKF = 1 };
 
 enum LocationMode : uint8_t { LOCATION_AUTO = 0, LOCATION_MANUAL = 1 };
 

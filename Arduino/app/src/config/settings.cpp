@@ -71,6 +71,9 @@ void fields(Io& io, S& s) {
   io.i8(s.track_target);
   io.f32(s.guide_tolerance_deg);
   io.b8(s.manual_set);
+  io.u8(s.att_filter);
+  for (int i = 0; i < 3; i++) io.f32(s.gyro_sd[i]);
+  for (int i = 0; i < 3; i++) io.f32(s.accel_sd[i]);
 }
 
 // Writer takes values, Reader takes references : small adapters for fields()
@@ -155,6 +158,11 @@ int sanitize(Settings& s) {
   n += fix(s.track_offset, d.track_offset, -1023.0, 1023.0);
   n += fix(s.track_target, d.track_target, 0.0, 15.0);
   n += fix(s.guide_tolerance_deg, d.guide_tolerance_deg, 0.05, 20.0);
+  if (s.att_filter > ATT_FILTER_EKF) { s.att_filter = d.att_filter; n++; }
+  for (int i = 0; i < 3; i++) {
+    n += fix(s.gyro_sd[i], d.gyro_sd[i], 0.0, 10.0);
+    n += fix(s.accel_sd[i], d.accel_sd[i], 0.0, 10.0);
+  }
   return n;
 }
 

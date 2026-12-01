@@ -1,6 +1,8 @@
 #include "test_main.h"
 #include "../app/src/estimation/calibration.h"
 #include "../app/src/estimation/attitude_estimator.h"
+#include "../app/src/estimation/attitude_ekf.h"
+#include "../app/src/app/loop_logic.h"
 
 using namespace cal;
 
@@ -174,4 +176,123 @@ TEST(attitude_estimator_follows_gyro_short_term) {
   for (int k = 0; k < 10; k++) est.update(d);
   CHECK(est.pitchDeg() > 8.0f);
   CHECK(est.pitchDeg() < 10.5f);
+}
+
+/************************************/
+// Attitude EKF
+/************************************/
+namespace {
+ImuData tilt(double roll_deg, double pitch_deg) {
+  const double r = roll_deg * 3.14159265358979 / 180.0, p = pitch_deg * 3.14159265358979 / 180.0;
+  ImuData d;
+  d.ax = (float)(-GRAVITY * std::sin(p));
+  d.ay = (float)(GRAVITY * std::cos(p) * std::sin(r));
+  d.az = (float)(GRAVITY * std::cos(p) * std::cos(r));
+  return d;
+}
+}
+
+// Starts on the first accelerometer tilt and stays there while still
+TEST(ekf_starts_on_gravity_tilt) {
+  AttitudeEkf e; e.begin(0.1f);
+  CHECK(!e.started());
+  const ImuData d = tilt(10.0, -20.0);
+  for (int k = 0; k < 50; k++) e.update(d);
+  CHECK(e.started());
+  CHECK_NEAR(e.rollDeg(), 10.0, 1e-3);
+  CHECK_NEAR(e.pitchDeg(), -20.0, 1e-3);
+  CHECK(e.rollSdDeg() > 0.0f && e.rollSdDeg() < 1.0f);
+}
+
+// Bias left after the calibration: the EKF learns it and the angle stays
+// level (a complementary filter with tau 1 s would sit 0.3 deg off)
+TEST(ekf_learns_the_gyro_bias_left) {
+  AttitudeEkf e; e.begin(0.1f);
+  ImuData d = tilt(0.0, 0.0);
+  d.wx = 0.3f;
+  for (int k = 0; k < 300; k++) e.update(d);       // 30 s
+  CHECK_NEAR(e.biasDps(0), 0.3, 0.01);
+  CHECK_NEAR(e.rollDeg(), 0.0, 0.01);
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  for (int k = 0; k < 300; k++) cf.update(d);
+  CHECK_NEAR(cf.rollDeg(), 0.3, 0.01);
+}
+
+// Turning: the gyro carries the angle and the accelerometer agrees
+TEST(ekf_follows_a_rotation) {
+  AttitudeEkf e; e.begin(0.1f);
+  e.update(tilt(0.0, 0.0));
+  for (int k = 1; k <= 30; k++) {                 // 10 deg/s for 3 s
+    ImuData d = tilt(0.0, k * 1.0);
+    d.wy = 10.0f;
+    e.update(d);
+    CHECK_NEAR(e.pitchDeg(), k * 1.0, 0.01);
+  }
+}
+
+// A tilt the gyro did not show (innovation far beyond the noise) goes into
+// the angle, not into the gyro bias
+TEST(ekf_tilt_jump_moves_the_angle_not_the_bias) {
+  AttitudeEkf e; e.begin(0.1f);
+  for (int k = 0; k < 20; k++) e.update(tilt(0.0, 0.0));
+  e.update(tilt(0.0, 30.0));
+  CHECK_NEAR(e.pitchDeg(), 30.0, 2.0);
+  for (int k = 0; k < 50; k++) e.update(tilt(0.0, 30.0));
+  CHECK_NEAR(e.pitchDeg(), 30.0, 0.1);
+  CHECK(std::fabs(e.biasDps(1)) < 0.1f);
+}
+
+// The measured noise sets how much each sensor is trusted: a noisier
+// accelerometer gives a larger angle sigma
+TEST(ekf_noise_from_the_calibrations) {
+  const float gyro[3] = {0.02f, 0.02f, 0.02f};
+  const float quiet[3] = {0.02f, 0.02f, 0.02f}, noisy[3] = {0.5f, 0.5f, 0.5f};
+  AttitudeEkf a, b;
+  a.begin(0.1f); a.setNoise(gyro, quiet);
+  b.begin(0.1f); b.setNoise(gyro, noisy);
+  for (int k = 0; k < 100; k++) { a.update(tilt(0, 0)); b.update(tilt(0, 0)); }
+  CHECK(b.rollSdDeg() > 2.0f * a.rollSdDeg());
+  const float zero[3] = {0, 0, 0};                 // not measured -> defaults
+  AttitudeEkf c; c.begin(0.1f); c.setNoise(zero, zero);
+  for (int k = 0; k < 100; k++) c.update(tilt(0, 0));
+  CHECK(c.rollSdDeg() > 0.0f);
+}
+
+// Accel 6-pos also gives the accelerometer noise (mean sd of the six poses)
+TEST(cal_accel_noise_sd) {
+  AccelCalibration c;
+  unsigned long ms = 0;
+  c.start(ms);
+  const float b[3] = {0, 0, 0}, s[3] = {1, 1, 1};
+  for (int step = 0; step < AccelCalibration::STEPS; step++) {
+    ImuData d = pose(step / 2, step % 2 ? -1.0f : 1.0f, b, s);
+    for (unsigned long end = ms + 7000; ms < end; ms += 100) {
+      ImuData n = d;
+      const float wiggle = ((ms / 100) % 2) ? 0.01f : -0.01f;   // +-0.01 on every axis
+      n.ax += wiggle; n.ay += wiggle; n.az += wiggle;
+      c.update(ms, n);
+    }
+  }
+  CHECK(c.state() == AccelCalibration::RESULT);
+  for (int i = 0; i < 3; i++) CHECK_NEAR(c.noiseSd(i), 0.01, 0.001);
+}
+
+// Settings > Att filter picks which estimate the rest of the program uses
+TEST(attitude_in_use_follows_the_setting) {
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  AttitudeEkf ekf; ekf.begin(0.1f);
+  ImuData d = tilt(5.0, -10.0);
+  ekf.update(d);                                   // EKF starts on the tilt
+  cf.update(tilt(0.0, 0.0));                       // CF still level
+  Telemetry t;
+  UiState st;
+  st.cfg.att_filter = config::ATT_FILTER_CF;
+  app::publishAttitude(t, st, cf, ekf);
+  CHECK_NEAR(t.imu.roll_est_deg, 0.0, 1e-4);
+  CHECK_NEAR(t.imu.roll_ekf_deg, 5.0, 1e-3);
+  st.cfg.att_filter = config::ATT_FILTER_EKF;
+  app::publishAttitude(t, st, cf, ekf);
+  CHECK_NEAR(t.imu.roll_est_deg, 5.0, 1e-3);
+  CHECK_NEAR(t.imu.pitch_est_deg, -10.0, 1e-3);
+  CHECK_NEAR(t.imu.roll_cf_deg, 0.0, 1e-4);
 }

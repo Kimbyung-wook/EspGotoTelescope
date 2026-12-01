@@ -102,6 +102,8 @@ public:
   int   measuredS() const { return (int)(measured_ms_ / 1000); }
   float bias(int i) const { return bias_[i]; }
   float scale(int i) const { return scale_[i]; }
+  // Accelerometer noise: sd of each axis, mean over the six 5 s measurements
+  float noiseSd(int i) const { return noise_sum_[i] / (float)STEPS; }
   // b = (p + n) / 2, s = (p - n) / (2 g); false when out of range
   static bool solve(const float up[3], const float down[3], float bias[3], float scale[3]);
 
@@ -115,6 +117,7 @@ private:
   Stats3 stats_;
   float up_[3] = {0, 0, 0}, down_[3] = {0, 0, 0};   // axis i reading with axis i up / down
   float bias_[3] = {0, 0, 0}, scale_[3] = {1, 1, 1};
+  float noise_sum_[3] = {0, 0, 0};                    // sum of the steps' sd
 };
 
 // Accelerometer with the six-position result applied: (a - b) / s

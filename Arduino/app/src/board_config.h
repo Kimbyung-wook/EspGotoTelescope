@@ -63,6 +63,15 @@
 #define CAL_SHOCK_GYRO_DPS    2.0f   // [deg/s]
 #define CAL_SHOCK_ACCEL_MPS2  0.5f   // [m/s^2]
 
+// Attitude EKF noise (estimation/attitude_ekf.h). The calibrations measure the
+// sensor sd (Gyro Bias, Accel 6-pos); these are used until then, and the MIN
+// values keep the filter from trusting one sensor completely.
+#define EKF_GYRO_SD_DPS        0.05f    // [deg/s]  default gyro noise
+#define EKF_GYRO_SD_MIN_DPS    0.005f
+#define EKF_ACCEL_SD_MPS2      0.05f    // [m/s^2]  default accelerometer noise
+#define EKF_ACCEL_SD_MIN_MPS2  0.02f
+#define EKF_BIAS_WALK_DPS      0.002f   // [deg/s per sqrt(s)] gyro bias drift
+
 // Polar alignment (DES-PA-04): both errors inside these for PA_OK_HOLD_MS -> OK
 #define PA_ALT_TOL_DEG  0.5f
 #define PA_AZ_TOL_DEG   2.0f

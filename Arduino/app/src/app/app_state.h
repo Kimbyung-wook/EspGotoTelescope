@@ -49,7 +49,12 @@ struct ImuState {
   ImuData raw;                              // no calibration applied
   ImuData corr;                             // gyro bias removed, accelerometer calibrated
   float roll_acc_deg = 0.0f, pitch_acc_deg = 0.0f;  // tilt from gravity only
-  float roll_est_deg = 0.0f, pitch_est_deg = 0.0f;  // complementary filter
+  float roll_est_deg = 0.0f, pitch_est_deg = 0.0f;  // the filter in use (cfg.att_filter)
+  // Both filters run every frame so they can be compared (Att.Estimator)
+  float roll_cf_deg = 0.0f, pitch_cf_deg = 0.0f;    // complementary filter
+  float roll_ekf_deg = 0.0f, pitch_ekf_deg = 0.0f;  // extended Kalman filter
+  float roll_ekf_sd_deg = 0.0f, pitch_ekf_sd_deg = 0.0f;  // its 1 sigma
+  float ekf_bias_dps[3] = {0.0f, 0.0f, 0.0f};       // gyro bias left (EKF state)
 };
 
 // Power (src/sensors/battery.h): status bar shows "V --.--" until measured

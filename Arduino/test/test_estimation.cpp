@@ -1,6 +1,9 @@
 #include "test_main.h"
 #include "../app/src/estimation/calibration.h"
 #include "../app/src/estimation/attitude_estimator.h"
+#include "../app/src/estimation/attitude_ekf.h"
+#include "../app/src/estimation/still_detector.h"
+#include "../app/src/app/loop_logic.h"
 
 using namespace cal;
 
@@ -174,4 +177,226 @@ TEST(attitude_estimator_follows_gyro_short_term) {
   for (int k = 0; k < 10; k++) est.update(d);
   CHECK(est.pitchDeg() > 8.0f);
   CHECK(est.pitchDeg() < 10.5f);
+}
+
+/************************************/
+// Attitude EKF
+/************************************/
+namespace {
+ImuData tilt(double roll_deg, double pitch_deg) {
+  const double r = roll_deg * 3.14159265358979 / 180.0, p = pitch_deg * 3.14159265358979 / 180.0;
+  ImuData d;
+  d.ax = (float)(-GRAVITY * std::sin(p));
+  d.ay = (float)(GRAVITY * std::cos(p) * std::sin(r));
+  d.az = (float)(GRAVITY * std::cos(p) * std::cos(r));
+  return d;
+}
+}
+
+// Starts on the first accelerometer tilt and stays there while still
+TEST(ekf_starts_on_gravity_tilt) {
+  AttitudeEkf e; e.begin(0.1f);
+  CHECK(!e.started());
+  const ImuData d = tilt(10.0, -20.0);
+  for (int k = 0; k < 50; k++) e.update(d);
+  CHECK(e.started());
+  CHECK_NEAR(e.rollDeg(), 10.0, 1e-3);
+  CHECK_NEAR(e.pitchDeg(), -20.0, 1e-3);
+  CHECK(e.rollSdDeg() > 0.0f && e.rollSdDeg() < 1.0f);
+}
+
+// Bias left after the calibration: the EKF learns it and the angle stays
+// level (a complementary filter with tau 1 s would sit 0.3 deg off)
+TEST(ekf_learns_the_gyro_bias_left) {
+  AttitudeEkf e; e.begin(0.1f);
+  ImuData d = tilt(0.0, 0.0);
+  d.wx = 0.3f;
+  for (int k = 0; k < 300; k++) e.update(d);       // 30 s
+  CHECK_NEAR(e.biasDps(0), 0.3, 0.01);
+  CHECK_NEAR(e.rollDeg(), 0.0, 0.01);
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  for (int k = 0; k < 300; k++) cf.update(d);
+  CHECK_NEAR(cf.rollDeg(), 0.3, 0.01);
+}
+
+// Turning: the gyro carries the angle and the accelerometer agrees
+TEST(ekf_follows_a_rotation) {
+  AttitudeEkf e; e.begin(0.1f);
+  e.update(tilt(0.0, 0.0));
+  for (int k = 1; k <= 30; k++) {                 // 10 deg/s for 3 s
+    ImuData d = tilt(0.0, k * 1.0);
+    d.wy = 10.0f;
+    e.update(d);
+    CHECK_NEAR(e.pitchDeg(), k * 1.0, 0.01);
+  }
+}
+
+// A tilt the gyro did not show (innovation far beyond the noise) goes into
+// the angle, not into the gyro bias
+TEST(ekf_tilt_jump_moves_the_angle_not_the_bias) {
+  AttitudeEkf e; e.begin(0.1f);
+  for (int k = 0; k < 20; k++) e.update(tilt(0.0, 0.0));
+  e.update(tilt(0.0, 30.0));
+  CHECK_NEAR(e.pitchDeg(), 30.0, 2.0);
+  for (int k = 0; k < 50; k++) e.update(tilt(0.0, 30.0));
+  CHECK_NEAR(e.pitchDeg(), 30.0, 0.1);
+  CHECK(std::fabs(e.biasDps(1)) < 0.1f);
+}
+
+// The measured noise sets how much each sensor is trusted: a noisier
+// accelerometer gives a larger angle sigma
+TEST(ekf_noise_from_the_calibrations) {
+  const float gyro[3] = {0.02f, 0.02f, 0.02f};
+  const float quiet[3] = {0.02f, 0.02f, 0.02f}, noisy[3] = {0.5f, 0.5f, 0.5f};
+  AttitudeEkf a, b;
+  a.begin(0.1f); a.setNoise(gyro, quiet);
+  b.begin(0.1f); b.setNoise(gyro, noisy);
+  for (int k = 0; k < 100; k++) { a.update(tilt(0, 0)); b.update(tilt(0, 0)); }
+  CHECK(b.rollSdDeg() > 2.0f * a.rollSdDeg());
+  const float zero[3] = {0, 0, 0};                 // not measured -> defaults
+  AttitudeEkf c; c.begin(0.1f); c.setNoise(zero, zero);
+  for (int k = 0; k < 100; k++) c.update(tilt(0, 0));
+  CHECK(c.rollSdDeg() > 0.0f);
+}
+
+// Accel 6-pos also gives the accelerometer noise (mean sd of the six poses)
+TEST(cal_accel_noise_sd) {
+  AccelCalibration c;
+  unsigned long ms = 0;
+  c.start(ms);
+  const float b[3] = {0, 0, 0}, s[3] = {1, 1, 1};
+  for (int step = 0; step < AccelCalibration::STEPS; step++) {
+    ImuData d = pose(step / 2, step % 2 ? -1.0f : 1.0f, b, s);
+    for (unsigned long end = ms + 7000; ms < end; ms += 100) {
+      ImuData n = d;
+      const float wiggle = ((ms / 100) % 2) ? 0.01f : -0.01f;   // +-0.01 on every axis
+      n.ax += wiggle; n.ay += wiggle; n.az += wiggle;
+      c.update(ms, n);
+    }
+  }
+  CHECK(c.state() == AccelCalibration::RESULT);
+  for (int i = 0; i < 3; i++) CHECK_NEAR(c.noiseSd(i), 0.01, 0.001);
+}
+
+// Settings > Att filter picks which estimate the rest of the program uses
+TEST(attitude_in_use_follows_the_setting) {
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  AttitudeEkf ekf; ekf.begin(0.1f);
+  ImuData d = tilt(5.0, -10.0);
+  ekf.update(d);                                   // EKF starts on the tilt
+  cf.update(tilt(0.0, 0.0));                       // CF still level
+  Telemetry t;
+  UiState st;
+  st.cfg.att_filter = config::ATT_FILTER_CF;
+  app::publishAttitude(t, st, cf, ekf);
+  CHECK_NEAR(t.imu.roll_est_deg, 0.0, 1e-4);
+  CHECK_NEAR(t.imu.roll_ekf_deg, 5.0, 1e-3);
+  st.cfg.att_filter = config::ATT_FILTER_EKF;
+  app::publishAttitude(t, st, cf, ekf);
+  CHECK_NEAR(t.imu.roll_est_deg, 5.0, 1e-3);
+  CHECK_NEAR(t.imu.pitch_est_deg, -10.0, 1e-3);
+  CHECK_NEAR(t.imu.roll_cf_deg, 0.0, 1e-4);
+}
+
+/******************************************************************/
+// Still detection and the still mode of both filters
+namespace {
+// Repeatable accelerometer noise (sd ~0.03 m/s^2, uniform) on a level pose
+struct Noise {
+  unsigned s = 12345u;
+  float next() { s = s * 1103515245u + 12345u; return ((s >> 8) & 0xFFFF) / 65535.0f - 0.5f; }
+};
+ImuData noisyLevel(Noise& n) {
+  ImuData d = tilt(0.0, 0.0);
+  d.ax += 0.1f * n.next(); d.ay += 0.1f * n.next(); d.az += 0.1f * n.next();
+  return d;
+}
+double spread(const float* v, int n) {
+  float lo = v[0], hi = v[0];
+  for (int i = 1; i < n; i++) { if (v[i] < lo) lo = v[i]; if (v[i] > hi) hi = v[i]; }
+  return hi - lo;
+}
+}
+
+// Still needs the motor stopped, a quiet gyro and |a| = g, held for 1 s;
+// any frame that fails ends it at once
+TEST(still_needs_motor_stopped_and_rest) {
+  StillDetector sd; sd.begin(0.1f);
+  ImuData d = tilt(0.0, 30.0);
+  for (int k = 0; k < 9; k++) CHECK(!sd.update(d, false));
+  CHECK(sd.update(d, false));                     // 10th frame = 1 s
+  CHECK(!sd.update(d, true));                     // motor on: at once
+  for (int k = 0; k < 9; k++) sd.update(d, false);
+  CHECK(sd.update(d, false));
+  ImuData turn = d; turn.wz = 0.3f;               // tube turned by hand
+  CHECK(!sd.update(turn, false));
+  for (int k = 0; k < 10; k++) sd.update(d, false);
+  ImuData knock = d; knock.az += 0.5f;            // |a| off g
+  CHECK(!sd.update(knock, false));
+  for (int k = 0; k < 11; k++) sd.update(d, false);   // the knock moved the mean: +1 frame
+  CHECK(sd.still());
+  CHECK(!sd.update(tilt(0.0, 32.0), false));      // tilted, gyro saw nothing
+  for (int k = 0; k < 9; k++) CHECK(!sd.update(tilt(0.0, 32.0), false));
+  CHECK(sd.update(tilt(0.0, 32.0), false));       // settled on the new tilt
+}
+
+// Tracking turns the tube by ~0.004 deg/s: the gyro cannot tell that from
+// rest, so with the motor running it is never still
+TEST(still_never_while_tracking) {
+  StillDetector sd; sd.begin(0.1f);
+  ImuData d = tilt(0.0, 30.0);
+  d.wz = 0.0042f;                                  // sidereal rate
+  for (int k = 0; k < 100; k++) CHECK(!sd.update(d, true));
+  CHECK(sd.update(d, false) == false);             // stopping starts the count
+}
+
+// Held still, both filters spread far less with the same accelerometer noise
+TEST(still_mode_steadies_both_filters) {
+  const int K = 600, LAST = 300;                   // 60 s, compare the last 30 s
+  float cf_move[K], cf_still[K], ekf_move[K], ekf_still[K];
+  for (int mode = 0; mode < 2; mode++) {
+    Noise n;
+    AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+    AttitudeEkf e; e.begin(0.1f);
+    for (int k = 0; k < K; k++) {
+      const ImuData d = noisyLevel(n);
+      cf.update(d, mode == 1);
+      e.update(d, mode == 1);
+      (mode ? cf_still : cf_move)[k] = cf.pitchDeg();
+      (mode ? ekf_still : ekf_move)[k] = e.pitchDeg();
+    }
+  }
+  const double cm = spread(cf_move + K - LAST, LAST), cs = spread(cf_still + K - LAST, LAST);
+  const double em = spread(ekf_move + K - LAST, LAST), es = spread(ekf_still + K - LAST, LAST);
+  CHECK(cs < 0.4 * cm);
+  CHECK(es < 0.4 * em);
+  // raw tilt noise ~0.17 deg sd here; peak-to-peak over 30 s was
+  // CF 0.19 -> 0.045 deg, EKF 0.076 -> 0.013 deg
+  CHECK(cs < 0.06 && es < 0.02);
+  CHECK(std::fabs(cf_still[K - 1]) < 0.02 && std::fabs(ekf_still[K - 1]) < 0.02);
+}
+
+// Held still, the EKF reads the gyro bias straight from the gyro and the
+// angle does not move; the complementary filter ignores the rate
+TEST(still_mode_learns_the_bias_without_moving) {
+  AttitudeEkf e; e.begin(0.1f);
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  ImuData d = tilt(0.0, 0.0);
+  d.wx = 0.15f;
+  for (int k = 0; k < 50; k++) { e.update(d, true); cf.update(d, true); }   // 5 s
+  CHECK_NEAR(e.biasDps(0), 0.15, 0.01);
+  CHECK_NEAR(e.rollDeg(), 0.0, 0.005);
+  CHECK_NEAR(cf.rollDeg(), 0.0, 0.005);
+}
+
+// Leaving still keeps the output continuous (no jump on the switch)
+TEST(still_switch_is_continuous) {
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  AttitudeEkf e; e.begin(0.1f);
+  ImuData d = tilt(0.0, 10.0);
+  for (int k = 0; k < 50; k++) { cf.update(d, true); e.update(d, true); }
+  const float c0 = cf.pitchDeg(), e0 = e.pitchDeg();
+  cf.update(d, false); e.update(d, false);
+  CHECK_NEAR(cf.pitchDeg(), c0, 0.01);
+  CHECK_NEAR(e.pitchDeg(), e0, 0.01);
 }

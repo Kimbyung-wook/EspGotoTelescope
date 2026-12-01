@@ -1,20 +1,6 @@
 #include "calibration.h"
-#include <stdio.h>
-#include <string.h>
 
 namespace {
-// Signed value in exactly 8 characters: 5 decimals while it fits, fewer for
-// large values (-999.0 -> "-999.000"), clamped beyond +-9999999.
-const char* fit8(char (&buf)[12], float v) {
-  if (v > 9999999.0f) v = 9999999.0f;
-  if (v < -9999999.0f) v = -9999999.0f;
-  for (int dec = 5; dec >= 0; dec--) {
-    snprintf(buf, sizeof(buf), "%+8.*f", dec, v);
-    if (strlen(buf) <= 8) break;
-  }
-  return buf;
-}
-
 // "Xx <new> <old>" : the value just measured left, the one in use right
 void newOld(Frame& f, int line, const char* name, float now, float old) {
   char a[12], b[12];
@@ -26,7 +12,10 @@ void newOld(Frame& f, int line, const char* name, float now, float old) {
 // Gyro calibration (DES-CAL-03)
 /************************************/
 void GyroCalibScreen::apply(config::Settings& cfg) const {
-  for (int i = 0; i < 3; i++) cfg.gyro_bias[i] = calib_.bias(i);
+  for (int i = 0; i < 3; i++) {
+    cfg.gyro_bias[i] = calib_.bias(i);
+    cfg.gyro_sd[i] = calib_.stddev(i);           // gyro noise for the EKF
+  }
 }
 
 void GyroCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
@@ -78,6 +67,7 @@ void AccelCalibScreen::apply(config::Settings& cfg) const {
   for (int i = 0; i < 3; i++) {
     cfg.accel_bias[i] = calib_.bias(i);
     cfg.accel_scale[i] = calib_.scale(i);
+    cfg.accel_sd[i] = calib_.noiseSd(i);         // accelerometer noise for the EKF
   }
 }
 

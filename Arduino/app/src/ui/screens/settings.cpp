@@ -29,6 +29,10 @@ void SettingsScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
     case TIME:      mgr.push(&time_, ctx); break;
     case MOTOR_DIR: st.cfg.motor_reverse = !st.cfg.motor_reverse; break;
     case GUIDE_TOL: editing_ = true; break;
+    case ATT_FILTER:                        // complementary <-> extended Kalman
+      st.cfg.att_filter = st.cfg.att_filter == config::ATT_FILTER_EKF ? config::ATT_FILTER_CF
+                                                                      : config::ATT_FILTER_EKF;
+      break;
     case SAVE:
       st.settings_save_request = true;
       break;
@@ -68,6 +72,7 @@ void SettingsScreen::render(Frame& f, const UiContext& ctx, char blink) {
           case TIME:        f.set(line, "%cTime >", m); break;
           case MOTOR_DIR:   f.set(line, "%cMotor dir %s", m, st.cfg.motor_reverse ? "Reverse" : "Normal"); break;
           case GUIDE_TOL:   f.set(line, "%cGuide tol %5.2f deg", editing_ ? blink : m, st.cfg.guide_tolerance_deg); break;
+          case ATT_FILTER:  f.set(line, "%cAtt filter %s", m, st.cfg.att_filter == config::ATT_FILTER_EKF ? "EKF" : "CF"); break;
           case SAVE:        f.set(line, "%cSave", m); break;
           case RESET:       f.set(line, "%c%s", m, confirm_reset_ ? "Reset? click again" : "Reset defaults"); break;
           default:          f.set(line, "%cBack", m); break;

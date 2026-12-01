@@ -9,6 +9,7 @@ class LPF {
 public:
   void initialize(float tau, float dt);
   float update(float u);           // starts from the first input (no slow start-up)
+  float update(float u, float gamma);   // one step with another gamma (same state)
   float state() const { return x_; }
 private:
   float x_ = 0.0f;
@@ -23,6 +24,9 @@ class ComplementaryFilter {
 public:
   void initialize(float tau, float dt);
   float update(float x_low, float rate_high);
+  // Held still: no rate, the tilt averaged with gamma_still (longer tau). The
+  // two bands keep their state, so the output does not jump when it switches.
+  float updateStill(float x_low, float gamma_still);
 private:
   float tau_ = 1.0f;
   LPF low_;

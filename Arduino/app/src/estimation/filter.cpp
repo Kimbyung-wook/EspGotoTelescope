@@ -7,12 +7,14 @@ void LPF::initialize(float tau, float dt) {
   first_ = true;
 }
 
-float LPF::update(float u) {
+float LPF::update(float u) { return update(u, gamma_); }
+
+float LPF::update(float u, float gamma) {
   if (first_) {
     x_ = u;
     first_ = false;
   }
-  x_ = gamma_ * x_ + (1.0f - gamma_) * u;
+  x_ = gamma * x_ + (1.0f - gamma) * u;
   return x_;
 }
 
@@ -24,4 +26,8 @@ void ComplementaryFilter::initialize(float tau, float dt) {
 
 float ComplementaryFilter::update(float x_low, float rate_high) {
   return low_.update(x_low) + high_.update(rate_high * tau_);
+}
+
+float ComplementaryFilter::updateStill(float x_low, float gamma_still) {
+  return low_.update(x_low, gamma_still) + high_.update(0.0f, gamma_still);
 }

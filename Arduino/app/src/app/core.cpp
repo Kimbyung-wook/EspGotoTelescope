@@ -13,6 +13,8 @@ Core::Core(float loop_hz, MicrosFn micros)
 config::LoadResult Core::begin(config::SettingsStore& store) {
   const config::LoadResult r = loadSettings(store, ctx_);
   att_est_.begin(ATT_EST_TAU_S, 1.0f / loop_hz_);
+  att_ekf_.begin(1.0f / loop_hz_);
+  still_.begin(1.0f / loop_hz_);
   return r;
 }
 
@@ -35,10 +37,14 @@ void Core::step(const FrameInput& in, Frame& frame) {
 
   // Estimation
   const unsigned long est_start = micros_ ? micros_() : 0;
-  att_est_.update(t.imu.corr);
+  // Still only with the RA motor stopped: tracking is too slow for the gyro to see
+  const bool still = still_.update(t.imu.corr, motor_on_);
+  att_est_.update(t.imu.corr, still);
+  att_ekf_.setNoise(st.cfg.gyro_sd, st.cfg.accel_sd);   // from the calibrations
+  att_ekf_.update(t.imu.corr, still);
   if (micros_) est_us_ = micros_() - est_start;
-  t.imu.roll_est_deg = att_est_.rollDeg();
-  t.imu.pitch_est_deg = att_est_.pitchDeg();
+  publishAttitude(t, st, att_est_, att_ekf_);
+  t.imu.still = still;
 
   // Phone time from the remote UI page (DES-LOC-05), then position and time in use
   if (in.phone_time) setPhoneClock(st, t.now_ms, in.phone_unix_s, in.phone_ms);
@@ -58,7 +64,9 @@ void Core::step(const FrameInput& in, Frame& frame) {
 float Core::finish(config::SettingsStore& store) {
   serviceRequests(store, ctx_);                  // Save / Reset from the UI
   // Tracking overrides the manual RRcmd; calibration / Polar Align stop the motor
-  return motorCommand(ctx_.tel, ctx_.state);
+  const float cmd = motorCommand(ctx_.tel, ctx_.state);
+  motor_on_ = cmd != 0.0f;                       // still detection, next frame
+  return cmd;
 }
 
 }  // namespace app

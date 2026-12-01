@@ -181,7 +181,7 @@ void loop() {
   // Sensors
   gps.read();
   perform_imu.start();
-  imu.read();
+  imu.read(micros());   // mean of the samples taken since the last frame
   perform_imu.stop();
   readInputs(in);
 
@@ -204,6 +204,7 @@ void loop() {
   /************************************/
   perform_rest.start();
   while (!loop_timer.due(micros())) {
+    imu.sampleIfDue(micros());   // spread the IMU samples over the frame
     remote::poll();   // HTTP / WebSocket (empty when REMOTE_UI_ENABLE is 0)
     yield();
   }

@@ -45,7 +45,7 @@ private:
 
 class SettingsScreen : public PageScreen {
 public:
-  enum Item { SET_RA_DUTY = 0, LOCATION, TIME, MOTOR_DIR, GUIDE_TOL, SAVE, RESET, BACK, ITEMS };
+  enum Item { SET_RA_DUTY = 0, LOCATION, TIME, MOTOR_DIR, GUIDE_TOL, ATT_FILTER, SAVE, RESET, BACK, ITEMS };
   static const int INFO_LINES = 2;               // Flash status, RAduty
   static constexpr float TOL_STEP = 0.1f;
   explicit SettingsScreen(const char* title) : PageScreen(INFO_LINES, ITEMS), title_(title) {}

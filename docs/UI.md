@@ -57,7 +57,7 @@ SimpleGoTo(망원경 적도의 제어 펌웨어)를 SSD1306 OLED(128×64)와 로
 SimpleGoTo v0.2.0     ← 이름과 버전
 1. Display ON 160MHz  ← CPU 클럭 (ESP.getCpuFreqMHz)
 2. IMU is ON          (실패: >> IMU failed)
-Acc +-16G
+Acc +-2G
 Gyro 250 dps
 Mag 10 Hz
 3. GPS is ON          (실패: >> GPS is timeout)
@@ -76,7 +76,7 @@ Main Menu
 ├─ 2Polar Align ───── 고도 오차, 북극성 위치, Confirm aligned / Back
 ├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / Back
 ├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Back
-├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Save / Reset defaults / Back
+├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Att filter / Save / Reset defaults / Back
 │                     ├─ Location: Mode / Lat / Lon / Alt / Copy GPS fix / Save / Back
 │                     └─ Time: Year … Second / UTC offset / Set clock / Back
 ├─ 6RA Speed ──────── RRcmd(클릭 → 속도 편집) / RRate / Quit
@@ -197,15 +197,19 @@ Pos GPS  Time GPS        Wx    XXXX.XXXXX dps     Temp XXXX.XXXXX 'c
 
 ```
 *IMU Calib               *Att.Estimator           *Health
-Ax b +0.1250 s1.0100     ROLL   XXXX.XXXXX DEG    Loop XXXXXX/XXX.XHz
-Ay b +0.0000 s1.0000     PITCH  XXXX.XXXXX DEG    MAIN XXXXXX
-Az b +0.0000 s1.0000     aR XXXX.XX aP XXXX.XX    DISP XXXXXX
-bWx  XXXX.XXXXX dps      Wx     XXXX.XXXXX DPS    GPS  XXXXXX
-bWy  XXXX.XXXXX dps      Wy     XXXX.XXXXX DPS    IMU  XXXXXX
-bWz  XXXX.XXXXX dps      Wz     XXXX.XXXXX DPS    EST  XXXXXX AST XXXXX
+Ax b +0.1250 s1.0100     still   roll    pitch    Loop XXXXXX/XXX.XHz
+Ay b +0.0000 s1.0000     *CF +1.50000 -30.2500    MAIN XXXXXX
+Az b +0.0000 s1.0000      EKF+1.25000 -30.0000    DISP XXXXXX
+bWx  XXXX.XXXXX dps       Acc+1.00000 -29.7500    GPS  XXXXXX
+bWy  XXXX.XXXXX dps       sd +0.05000 +0.06250    IMU  XXXXXX
+bWz  XXXX.XXXXX dps      W +0.50 -0.25+12.00      EST  XXXXXX AST XXXXX
 ```
 - IMU Calib: 가속도 바이어스(b, m/s²)와 배율(s), 자이로 바이어스(°/s). 4Calibration에서 적용한 값입니다.
-- Att.Estimator: 상보필터(τ = 1 s) Roll/Pitch, 가속도만으로 구한 aR/aP, 보정된 Wx/Wy/Wz. 입력은 보정된 가속도·자이로입니다(DES-ATT-01).
+- Att.Estimator: 두 자세 추정기의 Roll/Pitch[°]를 나란히 보여 줍니다. 둘 다 매 프레임 돌고, `*`가 붙은 쪽이 지향·극축 정렬에 쓰입니다(5Settings의 `Att filter`).
+  - 첫 줄 `still` / `moving`: 정지 감지 상태입니다. RA 모터가 멈춰 있고 경통이 1초 동안 가만히 있으면 `still`이 되고, 두 필터가 정지 모드로 바뀝니다([ATTITUDE_EKF.md](ATTITUDE_EKF.md) 4절). 추적 중에는 항상 `moving`입니다.
+  - `CF`: 상보필터(τ = 1 s). `EKF`: 확장 칼만 필터([ATTITUDE_EKF.md](ATTITUDE_EKF.md)).
+  - `Acc`: 가속도만으로 구한 기울기. `sd`: EKF가 스스로 추정한 1σ 오차.
+  - `W`: 보정된 각속도 Wx Wy Wz[°/s]. 입력은 보정된 가속도·자이로입니다(DES-ATT-01).
 - Health: 구간별 실행 시간[µs]. AST는 마지막 천체 계산 시간입니다.
 
 ### 4Calibration — 보정 (DES-CAL)
@@ -247,7 +251,7 @@ Turn to Ax +9.8, hold    s1.0100 0.9900 1.0200    ← 배율 X Y Z
 - 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다.
 
 ### 5Settings — 설정 (DES-CFG-05)
-정보 2줄 + 항목 8개를 6줄 창으로 봅니다.
+정보 2줄 + 항목 9개를 6줄 창으로 봅니다.
 ```
 *5Settings
 Flash: loaded           ← loaded / saved / SAVE FAILED / defaults
@@ -257,6 +261,7 @@ RAduty   +187.5 PWM     ← 항성시 속도에 해당하는 RA 듀티 (0 = 보�
  Time >
  Motor dir Normal       ← 클릭하면 Normal ↔ Reverse (배선 방향)
  Guide tol  1.00 deg    ← 클릭하면 편집 (0.1° 단위, 0.1~20°)
+ Att filter CF          ← 클릭하면 CF ↔ EKF (지향에 쓸 자세 추정기)
  Save                   ← 지금 값들을 저장
  Reset defaults         ← 클릭하면 'Reset? click again', 한 번 더 누르면 기본값으로 되돌리고 저장 (돌리면 취소)
  Back
@@ -264,7 +269,7 @@ RAduty   +187.5 PWM     ← 항성시 속도에 해당하는 RA 듀티 (0 = 보�
 - 저장하는 값과 형식은 `src/config/settings.h`(DES-CFG-02, 03). 플래시에는 ESP8266 `EEPROM` 라이브러리로 256 B를 씁니다.
 - **언제 쓰는가**: `Save`, `RAduty = RRcmd`, `Reset defaults`, 보정 `Apply`, Location의 `Save`, Time의 `Set clock`(UTC 오프셋 때문), 그리고 직전 GPS 위치 자동 저장(아래). 저장된 내용과 같으면 쓰지 않습니다.
 - UI는 요청 플래그만 세우고, 메인 루프가 UI 다음에 `app::serviceRequests`로 씁니다. 그래서 `Flash: saved`는 한 프레임 뒤에 나옵니다.
-- Motor dir, Guide tol은 바로 쓰이고, 전원을 꺼도 남기려면 `Save`를 누릅니다.
+- Motor dir, Guide tol, Att filter는 바로 쓰이고, 전원을 꺼도 남기려면 `Save`를 누릅니다.
 - 자편각(DES-MAG-02)은 지자기 기능과 함께 넣습니다.
 
 **Location** (DES-LOC-01~03)
@@ -325,7 +330,7 @@ OLED를 끕니다(SSD1306 display off). 폰 원격 UI에는 상태바만 남은 
 | 정렬 OK | DES-PA-04: 고도와 방위 | 고도만 |
 | Calibration | Gyro, Accel, Mag | Mag 없음(DES-MAG-01) |
 | Mag/Temp | DES-MAG-03: 방위 HEAD | 온도 표시 |
-| Att.Estimator | DES-ATT-03: Yaw | Roll/Pitch만 |
+| Att.Estimator | DES-ATT-03: Yaw | Roll/Pitch만(CF·EKF 비교) |
 | Settings | DES-CFG-05: 자편각 | 자편각 없음(DES-MAG-02) |
 | 숫자 서식 | `%9.4f` | 대부분 `%10.5f` |
 

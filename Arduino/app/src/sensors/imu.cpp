@@ -32,8 +32,7 @@ ak09916_data_rate_t magRate(int hz) {
   }
 }
 
-static_assert(IMU_AVG_SAMPLES == 1 || IMU_AVG_SAMPLES == 2 || IMU_AVG_SAMPLES == 4 ||
-              IMU_AVG_SAMPLES == 8 || IMU_AVG_SAMPLES == 16, "IMU_AVG_SAMPLES: 1, 2, 4, 8 or 16");
+static_assert(IMU_SAMPLE_PERIOD_MS >= 2 && IMU_SAMPLE_PERIOD_MS <= 50, "IMU_SAMPLE_PERIOD_MS: 2..50");
 static_assert(IMU_DLPF_HZ == 0 || IMU_DLPF_HZ == 6 || IMU_DLPF_HZ == 12 ||
               IMU_DLPF_HZ == 24 || IMU_DLPF_HZ == 50, "IMU_DLPF_HZ: 0, 6, 12, 24 or 50");
 
@@ -69,18 +68,26 @@ bool Imu::begin() {
   return ok;
 }
 
-void Imu::read() {
+void Imu::sample(unsigned long now_us) {
   sensors_event_t accel, gyro, mag, temp;
-  ImuSensorMean mean;
-  for (int i = 0; i < IMU_AVG_SAMPLES; i++) {
-    device_.getEvent(&accel, &gyro, &temp, &mag);
-    const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
-    const float w[3] = {gyro.gyro.x, gyro.gyro.y, gyro.gyro.z};
-    mean.add(a, w, temp.temperature);
-  }
-  mean.finish();
-  const float m[3] = {mag.magnetic.x, mag.magnetic.y, mag.magnetic.z};   // last read
-  data_ = imuSensorToBody(mean.acc, mean.gyro, m, mean.temperature);
+  device_.getEvent(&accel, &gyro, &temp, &mag);
+  const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
+  const float w[3] = {gyro.gyro.x, gyro.gyro.y, gyro.gyro.z};
+  mean_.add(a, w, temp.temperature);
+  mag_[0] = mag.magnetic.x; mag_[1] = mag.magnetic.y; mag_[2] = mag.magnetic.z;
+  last_sample_us_ = now_us;
+}
+
+void Imu::sampleIfDue(unsigned long now_us) {
+  if (now_us - last_sample_us_ >= (unsigned long)IMU_SAMPLE_PERIOD_MS * 1000UL) sample(now_us);
+}
+
+void Imu::read(unsigned long now_us) {
+  sample(now_us);                      // at least this one
+  mean_.finish();
+  samples_ = mean_.n;
+  data_ = imuSensorToBody(mean_.acc, mean_.gyro, mag_, mean_.temperature);
+  mean_ = ImuSensorMean();             // next frame
 }
 
 // The ranges read back from the sensor

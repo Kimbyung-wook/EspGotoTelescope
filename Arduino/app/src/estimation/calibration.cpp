@@ -93,7 +93,9 @@ void AccelCalibration::start(unsigned long now_ms) {
   phase_ms_ = now_ms;
   shock_seen_ = false;
   measured_ms_ = 0;
-  for (int i = 0; i < 3; i++) { up_[i] = down_[i] = 0.0f; bias_[i] = 0.0f; scale_[i] = 1.0f; }
+  for (int i = 0; i < 3; i++) {
+    up_[i] = down_[i] = 0.0f; bias_[i] = 0.0f; scale_[i] = 1.0f; noise_sum_[i] = 0.0f;
+  }
 }
 
 void AccelCalibration::restartStep(bool shock) {
@@ -129,6 +131,7 @@ void AccelCalibration::update(unsigned long now_ms, const ImuData& raw) {
       const int axis = step_ / 2;
       if (step_ % 2 == 0) up_[axis] = stats_.mean(axis);
       else                down_[axis] = stats_.mean(axis);
+      for (int i = 0; i < 3; i++) noise_sum_[i] += stats_.stddev(i);
       step_++;
       shock_seen_ = false;
       measured_ms_ = 0;

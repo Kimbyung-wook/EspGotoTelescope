@@ -243,8 +243,9 @@ TEST(ui_gyro_calibration_apply_stops_motor_while_open) {
   CHECK_STR(u.f.lines[2], "Measuring 15/30 s");
   CHECK(!u.ctx.state.settings_save_request);
   u.runTo(31100);
-  CHECK_STR(u.f.lines[2], "Done. Apply?");
-  CHECK(u.has(3, "+0.50000"));
+  CHECK_STR(u.f.lines[2], "Apply?  new      old");
+  CHECK_STR(u.f.lines[3], "Wx +0.50000 +0.00000");   // new bias, bias in use
+  CHECK_STR(u.f.lines[4], "Wy -0.20000 +0.00000");
   CHECK(u.has(7, "Apply") && u.has(7, "Discard"));
   CHECK(u.ctx.state.cfg.gyro_bias[0] == 0.0f);       // not used before Apply
   u.click();                                     // Apply
@@ -267,7 +268,7 @@ TEST(ui_gyro_calibration_shock_and_discard) {
   u.click();                                     // Retry
   CHECK_STR(u.f.lines[2], "Keep still  0/30 s");
   u.runTo(40000);
-  CHECK_STR(u.f.lines[2], "Done. Apply?");
+  CHECK_STR(u.f.lines[2], "Apply?  new      old");
   u.step(+1); u.click();                         // Discard
   CHECK(!u.ctx.state.settings_save_request);
   CHECK(u.ui.manager().depth() == 2);
@@ -298,6 +299,7 @@ TEST(ui_accel_calibration_first_step_and_cancel) {
 
 TEST(ui_accel_calibration_result_in_gyro_layout) {
   UiFixture u;
+  u.ctx.state.cfg.accel_bias[0] = -0.05f;        // from an earlier calibration
   u.open(3); u.step(1); u.click();               // Accel 6-pos
   // X+, X-, Y+, Y-, Z+, Z- up; bias +0.1 m/s^2 on X, scale 1 elsewhere
   const float g = 9.80665f;
@@ -311,10 +313,10 @@ TEST(ui_accel_calibration_result_in_gyro_layout) {
     if (k == 0) CHECK_STR(u.f.lines[6], "Measuring 2/5 s");
     u.runTo(t += 3500);
   }
-  CHECK_STR(u.f.lines[2], "Done. Apply?");
-  CHECK_STR(u.f.lines[3], "bAx   +0.10000 mpss");
-  CHECK_STR(u.f.lines[4], "bAy   +0.00000 mpss");
-  CHECK_STR(u.f.lines[5], "bAz   +0.00000 mpss");
+  CHECK_STR(u.f.lines[2], "Apply?  new      old");
+  CHECK_STR(u.f.lines[3], "Ax +0.10000 -0.05000");   // new bias, bias in use
+  CHECK_STR(u.f.lines[4], "Ay +0.00000 +0.00000");
+  CHECK_STR(u.f.lines[5], "Az +0.00000 +0.00000");
   CHECK_STR(u.f.lines[6], "s1.0000 1.0000 1.0000");
   CHECK(u.has(7, "Apply") && u.has(7, "Discard"));
   u.click();                                     // Apply

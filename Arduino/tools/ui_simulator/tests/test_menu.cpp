@@ -297,7 +297,7 @@ void test_gyro_bias_calibration() {
   CHECK(s.depth() == 3);
   CHECK(s.motor().pwm == 0);
   s.tick(320);
-  EXPECT_LINE(s, 2, "Done. Apply?");
+  EXPECT_LINE(s, 2, "Apply?  new      old");
   CHECK(s.motor().pwm == 0);
   s.click();                 // Apply
   EXPECT_LINE(s, 2, "?Gyro Bias");   // back on the item we came from
@@ -356,7 +356,7 @@ void test_att_estimator_uses_gyro_bias() {
   openMain(s, 3);
   s.click();                 // Gyro Bias
   s.tick(320);
-  EXPECT_LINE(s, 2, "Done. Apply?");
+  EXPECT_LINE(s, 2, "Apply?  new      old");
   s.click();
   s.rotate(2); s.click();    // Back
   openAttEst(s);

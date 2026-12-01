@@ -16,7 +16,7 @@ void GpsStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
 }
 
 void AccGyroScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  const ImuData& d = ctx.tel.imu.raw;
+  const ImuData& d = calibrated_ ? ctx.tel.imu.corr : ctx.tel.imu.raw;
   renderTitle(f);
   f.set(2, "Ax    %10.5f mpss", d.ax);
   f.set(3, "Ay    %10.5f mpss", d.ay);

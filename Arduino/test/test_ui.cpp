@@ -137,7 +137,7 @@ static const char* const ITEM[SimpleGoToUi::MAIN_ITEMS] = {
 static const int TO_BACK[SimpleGoToUi::MAIN_ITEMS] = {
   5,   // Target menu : starts on Mercury, Quit is item 6
   1,   // Polar Align : Confirm, Back
-  6,   // Status : 6 screens, Back
+  7,   // Status : 7 screens, Back
   2,   // Calibration : Gyro, Accel, Back
   7,   // Settings : 8 items
   2,   // RA Speed : RRcmd, RRate, Quit
@@ -162,6 +162,26 @@ TEST(ui_every_menu_item_opens_and_returns_to_same_item) {
   }
 }
 
+// RawAcc/Gyro shows the sensor values, Calib.Acc/Gyro the ones with the
+// calibration applied (gyro bias, accel bias and scale)
+TEST(ui_raw_and_calibrated_acc_gyro) {
+  UiFixture u;
+  Telemetry& t = u.ctx.tel;
+  t.imu.raw.ax = 0.25f; t.imu.raw.wx = 1.5f;
+  t.imu.corr = t.imu.raw;
+  t.imu.corr.ax = 0.05f; t.imu.corr.wx = -0.25f;
+  u.open(2);
+  u.step(1); u.click();
+  CHECK_STR(u.f.lines[1], "*RawAcc/Gyro");
+  CHECK_STR(u.f.lines[2], "Ax       0.25000 mpss");
+  CHECK_STR(u.f.lines[5], "Wx       1.50000 dps");
+  u.click();
+  u.step(1); u.click();
+  CHECK_STR(u.f.lines[1], "*Calib.Acc/Gyro");
+  CHECK_STR(u.f.lines[2], "Ax       0.05000 mpss");
+  CHECK_STR(u.f.lines[5], "Wx      -0.25000 dps");
+}
+
 TEST(ui_status_menu_and_info_screens) {
   UiFixture u;
   Telemetry& t = u.ctx.tel;
@@ -171,7 +191,9 @@ TEST(ui_status_menu_and_info_screens) {
   u.open(2);
   CHECK_STR(u.f.lines[1], "*3Status");
   CHECK_STR(u.f.lines[2] + 1, "GPS");
-  CHECK_STR(u.f.lines[7] + 1, "Health");
+  CHECK_STR(u.f.lines[3] + 1, "RawAcc/Gyro");
+  CHECK_STR(u.f.lines[4] + 1, "Calib.Acc/Gyro");
+  CHECK_STR(u.f.lines[7] + 1, "Att.Estimator");
   u.click();                                     // GPS
   CHECK_STR(u.f.lines[1], "*GPS");
   CHECK_STR(u.f.lines[2], "Date: 2026/11/21");
@@ -189,7 +211,7 @@ TEST(ui_status_menu_and_info_screens) {
   u.step(4);                                     // info screens ignore the dial
   u.click();
   CHECK(u.ui.manager().depth() == 2);
-  u.step(3); u.click();                          // IMU Calib
+  u.step(4); u.click();                          // IMU Calib
   u.ctx.state.cfg.accel_bias[0] = 0.125f; u.ctx.state.cfg.accel_scale[0] = 1.01f;
   u.step();
   CHECK_STR(u.f.lines[1], "*IMU Calib");
@@ -283,10 +305,10 @@ TEST(ui_accel_calibration_first_step_and_cancel) {
   CHECK_STR(u.f.lines[4], " Back");
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Accel Calib");
-  CHECK_STR(u.f.lines[2], "Step 1/6 X+ up");
+  CHECK_STR(u.f.lines[2], "Step 1/6 Ax +9.8");
   CHECK_STR(u.f.lines[3], "Ax    +0.00000 mpss");   // live values as on the gyro screen
   CHECK_STR(u.f.lines[5], "Az    +9.80665 mpss");
-  CHECK_STR(u.f.lines[6], "Turn X+ up, hold");
+  CHECK_STR(u.f.lines[6], "Turn to Ax +9.8, hold");
   CHECK(u.ctx.state.motor_inhibit);
   u.ctx.tel.imu.raw.az = 0.0f; u.ctx.tel.imu.raw.ax = 9.80665f;
   u.runTo(500);
@@ -634,9 +656,9 @@ TEST(ui_lines_never_overflow) {
   s.cfg.manual_lat_deg = -90.0; s.cfg.manual_lon_deg = -180.0; s.cfg.manual_alt_m = -1000.0f;
   s.cfg.utc_offset_min = -720; s.cfg.guide_tolerance_deg = 20.0f;
   // sub pages opened from each main item (-1 = none)
-  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][7] = {
+  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][8] = {
     {1, -1},                          // Target menu : Mercury
-    {-1}, {0, 1, 2, 3, 4, 5, -1},     // Polar Align ; Status screens
+    {-1}, {0, 1, 2, 3, 4, 5, 6, -1},  // Polar Align ; Status screens
     {0, 1, -1},                       // Calibration : Gyro, Accel
     {1, 2, -1},                       // Settings : Location, Time
     {-1}, {-1},

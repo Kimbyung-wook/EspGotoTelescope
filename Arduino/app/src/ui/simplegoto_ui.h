@@ -14,7 +14,7 @@
 class SimpleGoToUi {
 public:
   static const int MAIN_ITEMS = 7;
-  static const int STATUS_ITEMS = 7;     // 6 screens + Back
+  static const int STATUS_ITEMS = 8;     // 7 screens + Back
   static const int CALIB_ITEMS = 3;      // Gyro, Accel, Back
 
   SimpleGoToUi();
@@ -29,7 +29,8 @@ private:
   PolarAlignScreen     polar_align_;
   // Status
   GpsStatusScreen      gps_;
-  AccGyroScreen        acc_gyro_;
+  AccGyroScreen        acc_gyro_raw_;    // sensor values
+  AccGyroScreen        acc_gyro_corr_;   // bias (and accel scale) removed
   MagTempScreen        mag_temp_;
   ImuCalibStatusScreen imu_calib_status_;
   AttEstScreen         att_est_;

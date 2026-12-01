@@ -101,8 +101,12 @@ void AccelCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
     else    choice_.render(f, 7, "Retry", "Quit", blink);
     return;
   }
-  const char* axis = A::stepName(calib_.step());
-  f.set(2, "Step %d/%d %s up", calib_.step() + 1, A::STEPS, axis);
+  // Target on the screen values, not the chip arrows (the body X axis is the
+  // chip X reversed): step 0 -> "Ax +9.8", step 1 -> "Ax -9.8", ...
+  char target[8];
+  snprintf(target, sizeof(target), "A%c %c9.8", "xyz"[calib_.step() / 2 % 3],
+           calib_.step() % 2 ? '-' : '+');
+  f.set(2, "Step %d/%d %s", calib_.step() + 1, A::STEPS, target);
   f.set(3, "Ax  %+10.5f mpss", d.ax);
   f.set(4, "Ay  %+10.5f mpss", d.ay);
   f.set(5, "Az  %+10.5f mpss", d.az);
@@ -110,8 +114,8 @@ void AccelCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
     case A::SETTLE:  f.set(6, "Hold still..."); break;
     case A::MEASURE: f.set(6, "Measuring %d/%d s", calib_.measuredS(), (int)(A::MEASURE_MS / 1000)); break;
     default:
-      if (calib_.shockInStep()) f.set(6, "Moved! Redo %s up", axis);
-      else                      f.set(6, "Turn %s up, hold", axis);
+      if (calib_.shockInStep()) f.set(6, "Moved! Redo %s", target);
+      else                      f.set(6, "Turn to %s, hold", target);
       break;
   }
   f.set(7, "%cCancel", blink);

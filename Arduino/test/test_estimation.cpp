@@ -148,6 +148,20 @@ TEST(cal_accel_bad_result_fails) {
   CHECK(c.state() == AccelCalibration::FAILED);
 }
 
+// The library loses the sign of TEMP_OUT: below 21 degC it reads 196.3 too high
+TEST(imu_temperature_sign_fix) {
+  auto lib = [](int raw) {                         // what Adafruit_ICM20X gives
+    const float u = (float)(unsigned)(uint16_t)raw;
+    return u / 333.87f + 21.0f;
+  };
+  CHECK_NEAR(icmTemperatureFix(lib(0)), 21.0, 1e-4);
+  CHECK_NEAR(icmTemperatureFix(lib(1336)), 25.0, 0.01);       // warm: unchanged
+  CHECK_NEAR(icmTemperatureFix(lib(-3673)), 10.0, 0.01);      // read as 206.3
+  CHECK_NEAR(icmTemperatureFix(lib(-10017)), -9.0, 0.01);
+  CHECK_NEAR(icmTemperatureFix(lib(-1)), 21.0, 0.01);
+  CHECK_NEAR(icmTemperatureFix(lib(32767)), 119.14, 0.01);    // top of the range
+}
+
 TEST(bias_removed_from_gyro_only) {
   ImuData d; d.ax = 1; d.wx = 2; d.wy = 3; d.wz = 4;
   const float b[3] = {0.5f, 1.0f, 1.5f};

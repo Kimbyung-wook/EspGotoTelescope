@@ -14,6 +14,19 @@ struct ImuData {
   float temperature = 0;          // [degC]
 };
 
+// ICM20948 temperature: TEMP_OUT is a signed 16-bit count,
+//   T = TEMP_OUT / 333.87 + 21 [degC]
+// Adafruit_ICM20X (2.0.7) builds it as (hi << 8 | lo) into a float, so the
+// sign is lost: below 21 degC the count wraps to 65536 - n and the result is
+// 65536 / 333.87 = 196.3 degC too high (e.g. 10 degC reads 206.3). Values
+// above the highest a signed count can give (21 + 32767 / 333.87 = 119.1)
+// are folded back.
+inline float icmTemperatureFix(float t_degc) {
+  const float SENS = 333.87f, ROOM = 21.0f;
+  if (t_degc > ROOM + 32767.0f / SENS + 0.5f) t_degc -= 65536.0f / SENS;
+  return t_degc;
+}
+
 // Sensor frame (ICM20948 as mounted) -> body frame.
 // Inputs are in the sensor library units : accel [m/s^2], gyro [rad/s], mag [uT].
 inline ImuData imuSensorToBody(const float acc[3], const float gyro_radps[3],

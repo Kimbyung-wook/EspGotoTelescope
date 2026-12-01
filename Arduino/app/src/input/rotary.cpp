@@ -10,8 +10,9 @@ void Rotary::begin() {
   pinMode(pin_s1_,  INPUT);
   pinMode(pin_s2_,  INPUT);
   pinMode(pin_key_, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(pin_s1_),  Rotary::isrS1,     FALLING);
-  attachInterrupt(digitalPinToInterrupt(pin_s2_),  Rotary::isrS2,     FALLING);
+  decoder_.reset(digitalRead(pin_s1_), digitalRead(pin_s2_));
+  attachInterrupt(digitalPinToInterrupt(pin_s1_),  Rotary::isrDial,   CHANGE);
+  attachInterrupt(digitalPinToInterrupt(pin_s2_),  Rotary::isrDial,   CHANGE);
   attachInterrupt(digitalPinToInterrupt(pin_key_), Rotary::isrButton, RISING);
 }
 
@@ -37,8 +38,8 @@ int Rotary::clickCount() {
   return c;
 }
 
-IRAM_ATTR void Rotary::onEdge(int channel) {
-  int step = decoder_.onEdge(channel, digitalRead(pin_s1_), digitalRead(pin_s2_), millis());
+IRAM_ATTR void Rotary::onDial() {
+  int step = decoder_.onChange(digitalRead(pin_s1_), digitalRead(pin_s2_));
   count_ = count_ + step;
 }
 
@@ -49,6 +50,5 @@ IRAM_ATTR void Rotary::onButton() {
   }
 }
 
-IRAM_ATTR void Rotary::isrS1()     { if (instance_) instance_->onEdge(0); }
-IRAM_ATTR void Rotary::isrS2()     { if (instance_) instance_->onEdge(1); }
+IRAM_ATTR void Rotary::isrDial()   { if (instance_) instance_->onDial(); }
 IRAM_ATTR void Rotary::isrButton() { if (instance_) instance_->onButton(); }

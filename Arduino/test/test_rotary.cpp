@@ -1,36 +1,63 @@
+#include <initializer_list>
 #include "test_main.h"
 #include "../app/src/input/rotary.h"
 
-TEST(decoder_cw_transitions_count_up) {
-  RotaryDecoder d;
-  // state 0 -> 1 : CW
-  CHECK(d.onEdge(1, 0, 1, 100) == +1);
-  // state 1 -> 3 : no step, then 3 -> 2 : CW
-  CHECK(d.onEdge(0, 1, 1, 200) == 0);
-  CHECK(d.onEdge(1, 1, 0, 300) == +1);
+namespace {
+// Feed pin levels "S1S2" one change at a time; returns the summed steps.
+int feed(RotaryDecoder& d, std::initializer_list<const char*> levels) {
+  int sum = 0;
+  for (const char* l : levels) sum += d.onChange(l[0] - '0', l[1] - '0');
+  return sum;
+}
 }
 
-TEST(decoder_ccw_transitions_count_down) {
+// KY-040 rests with both pins high; one detent runs through the whole Gray code.
+TEST(decoder_cw_detent_is_plus_one) {
   RotaryDecoder d;
-  CHECK(d.onEdge(0, 0, 1, 100) == +1); // 0 -> 1
-  CHECK(d.onEdge(1, 0, 0, 200) == -1); // 1 -> 0
-  CHECK(d.onEdge(0, 1, 0, 300) == 0);  // 0 -> 2
-  CHECK(d.onEdge(1, 1, 1, 400) == -1); // 2 -> 3
+  CHECK(d.onChange(1, 0) == 0);    // S2 falls first
+  CHECK(d.onChange(0, 0) == 0);
+  CHECK(d.onChange(0, 1) == 0);
+  CHECK(d.onChange(1, 1) == +1);   // back at rest : one step
 }
 
-TEST(decoder_ignores_bounce_within_30ms_on_same_channel) {
+TEST(decoder_ccw_detent_is_minus_one) {
   RotaryDecoder d;
-  CHECK(d.onEdge(1, 0, 1, 100) == +1);
-  CHECK(d.onEdge(1, 0, 0, 110) == 0);  // bounce, ignored and state kept
-  CHECK(d.onEdge(1, 1, 0, 120) == 0);  // still bouncing (timer restarted)
-  CHECK(d.onEdge(1, 0, 0, 200) == -1); // 1 -> 0 accepted
+  CHECK(feed(d, {"01", "00", "10", "11"}) == -1);   // S1 falls first
 }
 
-TEST(decoder_channels_debounce_independently) {
+TEST(decoder_counts_every_detent_both_ways) {
   RotaryDecoder d;
-  CHECK(d.onEdge(1, 0, 1, 100) == +1);
-  CHECK(d.onEdge(0, 1, 1, 105) == 0);  // other channel within 30ms is accepted (1 -> 3, no step)
-  CHECK(d.onEdge(1, 1, 0, 140) == +1); // 3 -> 2
+  int sum = 0;
+  for (int i = 0; i < 5; i++) sum += feed(d, {"10", "00", "01", "11"});
+  CHECK(sum == 5);
+  for (int i = 0; i < 3; i++) sum += feed(d, {"01", "00", "10", "11"});
+  CHECK(sum == 2);
+}
+
+TEST(decoder_contact_bounce_cancels) {
+  RotaryDecoder d;
+  // S2 chatters when falling and when rising: back-and-forth transitions cancel
+  CHECK(feed(d, {"10", "11", "10", "11", "10", "00", "01", "00", "01", "11", "01", "11"}) == +1);
+}
+
+TEST(decoder_half_turn_and_back_is_no_step) {
+  RotaryDecoder d;
+  CHECK(feed(d, {"10", "00", "10", "11"}) == 0);    // turned halfway, let go
+  CHECK(feed(d, {"10", "11"}) == 0);                // only touched
+}
+
+TEST(decoder_fast_turn_with_lost_edges_still_counts) {
+  RotaryDecoder d;
+  // "00" -> "11" changes both pins at once (an edge was missed): +2 of 4 is enough
+  CHECK(feed(d, {"10", "00", "11"}) == +1);
+  CHECK(feed(d, {"01", "00", "11"}) == -1);
+}
+
+TEST(decoder_starts_from_the_pins_at_reset) {
+  RotaryDecoder d;
+  d.reset(0, 1);                                     // powered up off rest
+  CHECK(feed(d, {"11"}) == 0);                       // one transition only: no step
+  CHECK(feed(d, {"10", "00", "01", "11"}) == +1);
 }
 
 TEST(decoder_button_debounce_500ms) {
@@ -49,10 +76,11 @@ TEST(decoder_handles_millis_wraparound) {
 
 TEST(rotary_isr_accumulates_count_and_clicks) {
   Rotary r(12, 13, 2);
+  stub::pin_level[12] = 1; stub::pin_level[13] = 1;   // at rest
   r.begin();
-  stub::now_ms = 100; stub::pin_level[12] = 0; stub::pin_level[13] = 1; Rotary::isrS2(); // +1
-  stub::now_ms = 200; stub::pin_level[12] = 1; stub::pin_level[13] = 1; Rotary::isrS1(); //  0
-  stub::now_ms = 300; stub::pin_level[12] = 1; stub::pin_level[13] = 0; Rotary::isrS2(); // +1
+  const int cw[4][2] = {{1, 0}, {0, 0}, {0, 1}, {1, 1}};
+  for (int n = 0; n < 2; n++)
+    for (auto& l : cw) { stub::pin_level[12] = l[0]; stub::pin_level[13] = l[1]; Rotary::isrDial(); }
   CHECK(r.count() == 2);
 
   CHECK(r.takeClick() == false);

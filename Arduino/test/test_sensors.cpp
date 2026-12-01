@@ -85,3 +85,18 @@ TEST(boot_texts_fit_the_screen) {
   CHECK_STR(imuMagRateText(10), "Mag 10 Hz");
   CHECK_STR(imuAccelRangeText(3), "Acc ?");
 }
+
+TEST(imu_sensor_mean_averages_accel_gyro_temperature) {
+  ImuSensorMean m;
+  m.finish();                                    // nothing added: stays zero
+  CHECK(m.n == 0 && m.acc[0] == 0.0f);
+  const float a1[3] = {1.0f, -2.0f, 9.0f}, w1[3] = {0.1f, 0.0f, -0.4f};
+  const float a2[3] = {3.0f, -4.0f, 10.0f}, w2[3] = {0.3f, 0.2f, 0.0f};
+  m.add(a1, w1, 24.0f);
+  m.add(a2, w2, 26.0f);
+  m.finish();
+  CHECK(m.n == 2);
+  CHECK_NEAR(m.acc[0], 2.0, 1e-6);  CHECK_NEAR(m.acc[1], -3.0, 1e-6); CHECK_NEAR(m.acc[2], 9.5, 1e-6);
+  CHECK_NEAR(m.gyro[0], 0.2, 1e-6); CHECK_NEAR(m.gyro[1], 0.1, 1e-6); CHECK_NEAR(m.gyro[2], -0.2, 1e-6);
+  CHECK_NEAR(m.temperature, 25.0, 1e-6);
+}

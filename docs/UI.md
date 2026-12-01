@@ -219,10 +219,10 @@ bWz  XXXX.XXXXX dps      Wz     XXXX.XXXXX DPS    EST  XXXXXX AST XXXXX
 **Gyro Bias** (DES-CAL-03): 1초 안정 대기 뒤 30초(300개) 동안 축별 평균과 표준편차를 잽니다.
 ```
 *Gyro Calib              *Gyro Calib              *Gyro Calib
-Keep still  0/30 s       Measuring 15/30 s        Done. Apply?
-Wx    +0.50000 dps       bWx   +0.50000 dps       bWx   +0.50000 dps
-Wy    -0.25000 dps       bWy   -0.25000 dps       bWy   -0.25000 dps
-Wz    +0.12500 dps       bWz   +0.12500 dps       bWz   +0.12500 dps
+Keep still  0/30 s       Measuring 15/30 s        Apply?  new      old
+Wx    +0.50000 dps       bWx   +0.50000 dps       Wx +0.50000 +0.48000
+Wy    -0.25000 dps       bWy   -0.25000 dps       Wy -0.25000 -0.30000
+Wz    +0.12500 dps       bWz   +0.12500 dps       Wz +0.12500 +0.10000
                          sd 0.010 0.000 0.000     sd 0.010 0.000 0.000
 >Cancel                  >Cancel                  >Apply   Discard
 ```
@@ -231,16 +231,18 @@ Wz    +0.12500 dps       bWz   +0.12500 dps       bWz   +0.12500 dps
 **Accel 6-pos** (DES-CAL-04~06): X+, X−, Y+, Y−, Z+, Z− 순서로 그 축을 위로 향하게 둡니다. 자세가 맞으면(그 축 0.8 g 넘게, 나머지 0.35 g 안) 1초 기다린 뒤 5초 잽니다.
 ```
 *Accel Calib             *Accel Calib
-Step 1/6 X+ up           Done. Apply?
-Turn X+ up, hold         X b +0.1200 s1.0100      ← 바이어스(m/s²)와 배율
-a  +9.8  +0.0  +0.1      Y b -0.0800 s0.9900
-Detach IMU, lay it       Z b +0.2500 s1.0200
-flat, same axes back
+Step 1/6 X+ up           Apply?  new      old
+Ax    +9.80665 mpss      Ax +0.12000 +0.10000     ← 바이어스(m/s²) 새 값, 쓰던 값
+Ay    +0.00000 mpss      Ay -0.08000 +0.00000
+Az    +0.10000 mpss      Az +0.25000 +0.20000
+Turn X+ up, hold         s1.0100 0.9900 1.0200    ← 배율 X Y Z
 >Cancel                  >Apply   Discard
 ```
-- 3번째 줄은 `Turn X+ up, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo X+ up`을 보여 줍니다.
+- 결과 화면은 축마다 **왼쪽에 새로 잰 바이어스, 오른쪽에 지금 쓰는 값**을 보여 주므로 `Apply` 전에 비교할 수 있습니다(자이로도 같음). 값이 커서 8자를 넘으면 소수 자릿수를 줄입니다.
+- 자이로 보정 화면과 같은 배치입니다: 2번째 줄 상태, 3~5번째 줄 축별 값, 6번째 줄 보조 정보, 7번째 줄 선택.
+- 6번째 줄은 `Turn X+ up, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo X+ up`을 보여 줍니다.
 - 배율이 0.9~1.1, |바이어스|가 1 m/s² 안이 아니면 `Bad result. Retry`와 `Retry`/`Quit`입니다.
-- 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다(화면 5, 6번째 줄).
+- 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다.
 
 ### 5Settings — 설정 (DES-CFG-05)
 정보 2줄 + 항목 8개를 6줄 창으로 봅니다.

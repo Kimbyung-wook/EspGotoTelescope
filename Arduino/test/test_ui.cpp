@@ -283,15 +283,43 @@ TEST(ui_accel_calibration_first_step_and_cancel) {
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Accel Calib");
   CHECK_STR(u.f.lines[2], "Step 1/6 X+ up");
-  CHECK_STR(u.f.lines[3], "Turn X+ up, hold");
+  CHECK_STR(u.f.lines[3], "Ax    +0.00000 mpss");   // live values as on the gyro screen
+  CHECK_STR(u.f.lines[5], "Az    +9.80665 mpss");
+  CHECK_STR(u.f.lines[6], "Turn X+ up, hold");
   CHECK(u.ctx.state.motor_inhibit);
   u.ctx.tel.imu.raw.az = 0.0f; u.ctx.tel.imu.raw.ax = 9.80665f;
   u.runTo(500);
-  CHECK_STR(u.f.lines[3], "Hold still...");
+  CHECK_STR(u.f.lines[6], "Hold still...");
   u.click();                                     // Cancel
   CHECK(u.ui.manager().depth() == 2);
   CHECK(u.cursorAt(3) != ' ' && u.has(3, "Accel 6-pos"));   // back on the item
   CHECK(u.ctx.state.cfg.accel_scale[0] == 1.0f);
+}
+
+TEST(ui_accel_calibration_result_in_gyro_layout) {
+  UiFixture u;
+  u.open(3); u.step(1); u.click();               // Accel 6-pos
+  // X+, X-, Y+, Y-, Z+, Z- up; bias +0.1 m/s^2 on X, scale 1 elsewhere
+  const float g = 9.80665f;
+  const float pose[6][3] = {{g + 0.1f, 0, 0}, {-g + 0.1f, 0, 0}, {0, g, 0},
+                            {0, -g, 0}, {0, 0, g}, {0, 0, -g}};
+  unsigned long t = 0;
+  for (int k = 0; k < 6; k++) {
+    u.ctx.tel.imu.raw.ax = pose[k][0]; u.ctx.tel.imu.raw.ay = pose[k][1]; u.ctx.tel.imu.raw.az = pose[k][2];
+    if (k == 0) { u.runTo(t += 300); CHECK_STR(u.f.lines[6], "Hold still..."); }
+    u.runTo(t += 3500);
+    if (k == 0) CHECK_STR(u.f.lines[6], "Measuring 2/5 s");
+    u.runTo(t += 3500);
+  }
+  CHECK_STR(u.f.lines[2], "Done. Apply?");
+  CHECK_STR(u.f.lines[3], "bAx   +0.10000 mpss");
+  CHECK_STR(u.f.lines[4], "bAy   +0.00000 mpss");
+  CHECK_STR(u.f.lines[5], "bAz   +0.00000 mpss");
+  CHECK_STR(u.f.lines[6], "s1.0000 1.0000 1.0000");
+  CHECK(u.has(7, "Apply") && u.has(7, "Discard"));
+  u.click();                                     // Apply
+  CHECK_NEAR(u.ctx.state.cfg.accel_bias[0], 0.1, 1e-4);
+  CHECK(u.ctx.state.settings_save_request);
 }
 
 /************************************/

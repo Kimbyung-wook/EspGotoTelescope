@@ -127,14 +127,14 @@ flowchart TB
 ```
 
 - UI, 추정, 천체 위치 모듈은 하드웨어 라이브러리를 쓰지 않습니다. 그래서 PC에서 단위시험(`Arduino/test`)과 GUI 시뮬레이터(`Arduino/tools/ui_simulator`)로 그대로 빌드할 수 있습니다.
-- `rotary_decoder`와 `ra_motor`는 순수 로직(`onEdge`, `toOutput`)을 분리해 두어 PC에서 시험합니다.
+- `rotary_decoder`와 `ra_motor`는 순수 로직(`onChange`, `toOutput`)을 분리해 두어 PC에서 시험합니다.
 
 ### 2.2 메인 루프 데이터 흐름 (10 Hz)
 
 ```mermaid
 flowchart LR
   subgraph ISR["인터럽트 (IRAM)"]
-    E1["S1/S2 엣지"] --> DEC["RotaryDecoder<br/>30 ms 디바운스"]
+    E1["S1/S2 변화"] --> DEC["RotaryDecoder<br/>그레이 코드 상태표"]
     E2["KEY 엣지"] --> DEC
   end
 

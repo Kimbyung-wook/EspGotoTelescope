@@ -232,15 +232,16 @@ Wz    +0.12500 dps       bWz   +0.12500 dps       bWz   +0.12500 dps
 ```
 *Accel Calib             *Accel Calib
 Step 1/6 X+ up           Done. Apply?
-Turn X+ up, hold         X b +0.1200 s1.0100      ← 바이어스(m/s²)와 배율
-a  +9.8  +0.0  +0.1      Y b -0.0800 s0.9900
-Detach IMU, lay it       Z b +0.2500 s1.0200
-flat, same axes back
+Ax    +9.80665 mpss      bAx   +0.12000 mpss      ← 바이어스(m/s²)
+Ay    +0.00000 mpss      bAy   -0.08000 mpss
+Az    +0.10000 mpss      bAz   +0.25000 mpss
+Turn X+ up, hold         s1.0100 0.9900 1.0200    ← 배율 X Y Z
 >Cancel                  >Apply   Discard
 ```
-- 3번째 줄은 `Turn X+ up, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo X+ up`을 보여 줍니다.
+- 자이로 보정 화면과 같은 배치입니다: 2번째 줄 상태, 3~5번째 줄 축별 값, 6번째 줄 보조 정보, 7번째 줄 선택.
+- 6번째 줄은 `Turn X+ up, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo X+ up`을 보여 줍니다.
 - 배율이 0.9~1.1, |바이어스|가 1 m/s² 안이 아니면 `Bad result. Retry`와 `Retry`/`Quit`입니다.
-- 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다(화면 5, 6번째 줄).
+- 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다.
 
 ### 5Settings — 설정 (DES-CFG-05)
 정보 2줄 + 항목 8개를 6줄 창으로 봅니다.

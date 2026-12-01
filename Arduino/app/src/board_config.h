@@ -51,6 +51,12 @@
 #define IMU_ACCEL_RANGE_G    16     // 2 / 4 / 8 / 16
 #define IMU_GYRO_RANGE_DPS   250    // 250 / 500 / 1000 / 2000
 #define IMU_MAG_RATE_HZ      10     // 0 = shutdown, 1 = single shot, 10 / 20 / 50 / 100
+// Noise : accel / gyro / temperature are the mean of IMU_AVG_SAMPLES reads per frame
+// (1 / 2 / 4 / 8 / 16; ~1.2 ms of I2C each), taken from the sensor running at its
+// full output rate (~1.1 kHz) behind its own low-pass filter (IMU_DLPF_HZ :
+// 0 = off, 6 / 12 / 24 / 50). The magnetometer keeps its own rate (last read).
+#define IMU_AVG_SAMPLES      8
+#define IMU_DLPF_HZ          24
 
 // Calibration shock limits (DES-CAL-02): a sample whose |w| or |a| is further than
 // this from the running mean spoils the measurement. Tune on the real mount.

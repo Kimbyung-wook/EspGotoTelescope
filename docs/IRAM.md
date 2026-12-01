@@ -23,7 +23,7 @@ ESP8266의 명령 RAM은 64 KB이고, 기본 설정(`mmu=3232`)에서는 32 KB�
 | SoftwareSerial ISR | ~0.46 KB | `Adafruit_GPS`가 기본으로 포함 (우리는 안 씀) | **예**: `NO_SW_SERIAL` |
 | UART ISR | ~0.4 KB | GPS (UART0) | 아니오 |
 | 인터럽트 공통, `detachInterrupt` | ~0.4 KB | 로터리 | 아니오 |
-| 로터리 ISR (`Rotary::onEdge` 등) | ~0.26 KB | 로터리 | 아니오 |
+| 로터리 ISR (`Rotary::onDial` 등) | ~0.26 KB | 로터리 | 아니오 |
 | `digitalRead/Write` | ~0.3 KB | ISR에서 씀 | 아니오 |
 
 Wi-Fi 코드는 SDK에 이미 들어 있어 빈 스케치에도 포함됩니다. 원격 UI(Wi-Fi AP + WebSocket, `REMOTE_UI_ENABLE 1`)를 켜도 IRAM은 **164 B**만 늘었습니다(실측, `docs/REMOTE_UI_PLAN.md` 0단계 표).

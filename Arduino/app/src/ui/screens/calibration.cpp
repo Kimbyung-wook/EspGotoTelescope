@@ -52,6 +52,8 @@ void AccelCalibScreen::apply(config::Settings& cfg) const {
   }
 }
 
+// Same layout as the gyro screen: line 2 state, lines 3..5 one axis each,
+// line 6 extra (step state / scales), line 7 the choice.
 void AccelCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
   using A = cal::AccelCalibration;
   const ImuData& d = ctx.tel.imu.raw;
@@ -59,26 +61,26 @@ void AccelCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
   if (calib_.state() == A::RESULT || calib_.state() == A::FAILED) {
     const bool ok = calib_.state() == A::RESULT;
     f.set(2, ok ? "Done. Apply?" : "Bad result. Retry");
-    f.set(3, "X b%+8.4f s%6.4f", calib_.bias(0), calib_.scale(0));
-    f.set(4, "Y b%+8.4f s%6.4f", calib_.bias(1), calib_.scale(1));
-    f.set(5, "Z b%+8.4f s%6.4f", calib_.bias(2), calib_.scale(2));
-    f.blank(6);
+    f.set(3, "bAx %+10.5f mpss", calib_.bias(0));
+    f.set(4, "bAy %+10.5f mpss", calib_.bias(1));
+    f.set(5, "bAz %+10.5f mpss", calib_.bias(2));
+    f.set(6, "s%6.4f%7.4f%7.4f", calib_.scale(0), calib_.scale(1), calib_.scale(2));
     if (ok) choice_.render(f, 7, "Apply", "Discard", blink);
     else    choice_.render(f, 7, "Retry", "Quit", blink);
     return;
   }
   const char* axis = A::stepName(calib_.step());
   f.set(2, "Step %d/%d %s up", calib_.step() + 1, A::STEPS, axis);
+  f.set(3, "Ax  %+10.5f mpss", d.ax);
+  f.set(4, "Ay  %+10.5f mpss", d.ay);
+  f.set(5, "Az  %+10.5f mpss", d.az);
   switch (calib_.state()) {
-    case A::SETTLE:  f.set(3, "Hold still..."); break;
-    case A::MEASURE: f.set(3, "Measuring %d/%d s", calib_.measuredS(), (int)(A::MEASURE_MS / 1000)); break;
+    case A::SETTLE:  f.set(6, "Hold still..."); break;
+    case A::MEASURE: f.set(6, "Measuring %d/%d s", calib_.measuredS(), (int)(A::MEASURE_MS / 1000)); break;
     default:
-      if (calib_.shockInStep()) f.set(3, "Moved! Redo %s up", axis);
-      else                      f.set(3, "Turn %s up, hold", axis);
+      if (calib_.shockInStep()) f.set(6, "Moved! Redo %s up", axis);
+      else                      f.set(6, "Turn %s up, hold", axis);
       break;
   }
-  f.set(4, "a %+5.1f %+5.1f %+5.1f", d.ax, d.ay, d.az);
-  f.set(5, "Detach IMU, lay it");
-  f.set(6, "flat, same axes back");
   f.set(7, "%cCancel", blink);
 }

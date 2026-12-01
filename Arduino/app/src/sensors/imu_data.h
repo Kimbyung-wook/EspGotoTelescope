@@ -33,6 +33,26 @@ inline ImuData imuSensorToBody(const float acc[3], const float gyro_radps[3],
   return d;
 }
 
+// Mean of several accel / gyro / temperature reads, in sensor units
+struct ImuSensorMean {
+  float acc[3] = {0, 0, 0};
+  float gyro[3] = {0, 0, 0};
+  float temperature = 0;
+  int n = 0;
+  void add(const float a[3], const float w[3], float t) {
+    for (int i = 0; i < 3; i++) { acc[i] += a[i]; gyro[i] += w[i]; }
+    temperature += t;
+    n++;
+  }
+  // Turns the sums into means (no-op when nothing was added)
+  void finish() {
+    if (n <= 0) return;
+    const float k = 1.0f / n;
+    for (int i = 0; i < 3; i++) { acc[i] *= k; gyro[i] *= k; }
+    temperature *= k;
+  }
+};
+
 // Gyro rate with the calibrated bias removed
 inline ImuData withoutGyroBias(const ImuData& d, const float bias_dps[3]) {
   ImuData c = d;

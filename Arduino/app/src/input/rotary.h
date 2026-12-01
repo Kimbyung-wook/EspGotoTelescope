@@ -19,12 +19,11 @@ public:
   int  clickCount();       // total accepted clicks
 
   // Interrupt service routines (public for unit tests)
-  static void isrS1();
-  static void isrS2();
+  static void isrDial();      // S1 or S2 changed
   static void isrButton();
 
 private:
-  void onEdge(int channel);
+  void onDial();
   void onButton();
 
   uint8_t pin_s1_, pin_s2_, pin_key_;

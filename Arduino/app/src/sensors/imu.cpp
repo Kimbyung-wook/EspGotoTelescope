@@ -32,6 +32,28 @@ ak09916_data_rate_t magRate(int hz) {
   }
 }
 
+static_assert(IMU_AVG_SAMPLES == 1 || IMU_AVG_SAMPLES == 2 || IMU_AVG_SAMPLES == 4 ||
+              IMU_AVG_SAMPLES == 8 || IMU_AVG_SAMPLES == 16, "IMU_AVG_SAMPLES: 1, 2, 4, 8 or 16");
+static_assert(IMU_DLPF_HZ == 0 || IMU_DLPF_HZ == 6 || IMU_DLPF_HZ == 12 ||
+              IMU_DLPF_HZ == 24 || IMU_DLPF_HZ == 50, "IMU_DLPF_HZ: 0, 6, 12, 24 or 50");
+
+icm20x_accel_cutoff_t accelCutoff(int hz) {
+  switch (hz) {
+    case 6:  return ICM20X_ACCEL_FREQ_5_7_HZ;
+    case 12: return ICM20X_ACCEL_FREQ_11_5_HZ;
+    case 24: return ICM20X_ACCEL_FREQ_23_9_HZ;
+    default: return ICM20X_ACCEL_FREQ_50_4_HZ;
+  }
+}
+icm20x_gyro_cutoff_t gyroCutoff(int hz) {
+  switch (hz) {
+    case 6:  return ICM20X_GYRO_FREQ_5_7_HZ;
+    case 12: return ICM20X_GYRO_FREQ_11_6_HZ;
+    case 24: return ICM20X_GYRO_FREQ_23_9_HZ;
+    default: return ICM20X_GYRO_FREQ_51_2_HZ;
+  }
+}
+
 }  // namespace
 
 bool Imu::begin() {
@@ -39,16 +61,26 @@ bool Imu::begin() {
   device_.setAccelRange(accelRange(IMU_ACCEL_RANGE_G));
   device_.setGyroRange(gyroRange(IMU_GYRO_RANGE_DPS));
   device_.setMagDataRate(magRate(IMU_MAG_RATE_HZ));
+  // Full output rate (1125 / 1100 Hz) so that the averaged reads are new samples
+  device_.setAccelRateDivisor(0);
+  device_.setGyroRateDivisor(0);
+  device_.enableAccelDLPF(IMU_DLPF_HZ > 0, accelCutoff(IMU_DLPF_HZ));
+  device_.enableGyrolDLPF(IMU_DLPF_HZ > 0, gyroCutoff(IMU_DLPF_HZ));
   return ok;
 }
 
 void Imu::read() {
   sensors_event_t accel, gyro, mag, temp;
-  device_.getEvent(&accel, &gyro, &temp, &mag);
-  const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
-  const float w[3] = {gyro.gyro.x, gyro.gyro.y, gyro.gyro.z};
-  const float m[3] = {mag.magnetic.x, mag.magnetic.y, mag.magnetic.z};
-  data_ = imuSensorToBody(a, w, m, temp.temperature);
+  ImuSensorMean mean;
+  for (int i = 0; i < IMU_AVG_SAMPLES; i++) {
+    device_.getEvent(&accel, &gyro, &temp, &mag);
+    const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
+    const float w[3] = {gyro.gyro.x, gyro.gyro.y, gyro.gyro.z};
+    mean.add(a, w, temp.temperature);
+  }
+  mean.finish();
+  const float m[3] = {mag.magnetic.x, mag.magnetic.y, mag.magnetic.z};   // last read
+  data_ = imuSensorToBody(mean.acc, mean.gyro, m, mean.temperature);
 }
 
 // The ranges read back from the sensor

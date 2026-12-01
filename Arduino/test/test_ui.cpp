@@ -194,7 +194,11 @@ TEST(ui_att_estimator_compares_both_filters) {
   u.open(2);
   u.step(5); u.click();
   CHECK_STR(u.f.lines[1], "*Att.Estimator");
-  CHECK_STR(u.f.lines[2], "deg     roll    pitch");
+  CHECK_STR(u.f.lines[2], "moving  roll    pitch");
+  m.still = true;
+  u.step();
+  CHECK_STR(u.f.lines[2], "still   roll    pitch");
+  m.still = false;
   CHECK_STR(u.f.lines[3], "*CF +1.50000 -30.2500");
   CHECK_STR(u.f.lines[4], " EKF+1.25000 -30.0000");
   CHECK_STR(u.f.lines[5], " Acc+1.00000 -29.7500");

@@ -15,6 +15,9 @@
 //               h(x) = g [-sin(pitch), cos(pitch) sin(roll), cos(pitch) cos(roll)]
 //             R from the accelerometer noise (sd per axis), raised by how far
 //             |a| is from g (the tube is being moved), one axis at a time
+// Held still (StillDetector): the true rate is 0, so the angles only walk by
+// EKF_STILL_ANGLE_WALK_DEG and each gyro reading measures its bias (z = w,
+// h = b, R = gyro sd^2); the accelerometer correction is the same.
 // The noise comes from the calibrations (Gyro Bias sd, Accel 6-pos sd); zero
 // means not measured and uses the defaults in board_config.h.
 // Pure C++ (no Arduino calls): host tests and the UI simulator use it as-is.
@@ -27,7 +30,7 @@ public:
   // gyro_sd [deg/s], accel_sd [m/s^2] per axis of the corrected IMU data
   void setNoise(const float gyro_sd_dps[3], const float accel_sd_mps2[3]);
   // d : body-frame IMU data with the calibration applied (one step of dt_s)
-  void update(const ImuData& d);
+  void update(const ImuData& d, bool still = false);
 
   bool  started()    const { return started_; }
   float rollDeg()    const;
@@ -39,6 +42,8 @@ public:
 private:
   void start(const ImuData& d);
   void predict(const float w_radps[3]);
+  void predictStill();
+  void correctBias(int axis, float w_radps);
   void correct(int axis, float z, float g);
 
   float dt_ = 0.1f;

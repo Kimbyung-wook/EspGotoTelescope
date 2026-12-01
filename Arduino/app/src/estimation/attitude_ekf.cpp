@@ -50,10 +50,15 @@ void AttitudeEkf::start(const ImuData& d) {
   started_ = true;
 }
 
-void AttitudeEkf::update(const ImuData& d) {
+void AttitudeEkf::update(const ImuData& d, bool still) {
   if (!started_) { start(d); return; }
   const float w[3] = {d.wx * util::kDegToRadF, d.wy * util::kDegToRadF, d.wz * util::kDegToRadF};
-  predict(w);
+  if (still) {
+    predictStill();
+    for (int i = 0; i < 3; i++) correctBias(i, w[i]);
+  } else {
+    predict(w);
+  }
   // A moving tube adds acceleration on top of gravity: trust the accelerometer
   // less by how far |a| is from g.
   const float extra = sq(accelNorm(d) - GRAVITY);
@@ -110,6 +115,28 @@ void AttitudeEkf::predict(const float w_radps[3]) {
     }
   const float walk = sq(EKF_BIAS_WALK_DPS * util::kDegToRadF) * dt_;
   for (int i = 2; i < N; i++) P_[i][i] += walk;
+}
+
+// Still: the angles stay (rate 0) apart from a tiny walk; the bias drifts as usual
+void AttitudeEkf::predictStill() {
+  const float angle_walk = sq(EKF_STILL_ANGLE_WALK_DEG * util::kDegToRadF) * dt_;
+  P_[0][0] += angle_walk;
+  P_[1][1] += angle_walk;
+  const float walk = sq(EKF_BIAS_WALK_DPS * util::kDegToRadF) * dt_;
+  for (int i = 2; i < N; i++) P_[i][i] += walk;
+}
+
+// Still: one gyro axis reads its bias, z = b_axis + noise
+void AttitudeEkf::correctBias(int axis, float w_radps) {
+  const int b = 2 + axis;
+  const float S = P_[b][b] + gyro_var_[axis];
+  if (!(S > 0.0f)) return;
+  const float innovation = w_radps - x_[b];
+  float PH[N], K[N];
+  for (int i = 0; i < N; i++) { PH[i] = P_[i][b]; K[i] = PH[i] / S; }
+  for (int i = 0; i < N; i++) x_[i] += K[i] * innovation;
+  for (int i = 0; i < N; i++)
+    for (int j = 0; j < N; j++) P_[i][j] -= K[i] * PH[j];
 }
 
 // One accelerometer axis: z = h_axis(x) + noise

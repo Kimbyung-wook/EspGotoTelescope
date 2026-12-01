@@ -57,7 +57,7 @@ SimpleGoTo(망원경 적도의 제어 펌웨어)를 SSD1306 OLED(128×64)와 로
 SimpleGoTo v0.2.0     ← 이름과 버전
 1. Display ON 160MHz  ← CPU 클럭 (ESP.getCpuFreqMHz)
 2. IMU is ON          (실패: >> IMU failed)
-Acc +-16G
+Acc +-2G
 Gyro 250 dps
 Mag 10 Hz
 3. GPS is ON          (실패: >> GPS is timeout)
@@ -197,7 +197,7 @@ Pos GPS  Time GPS        Wx    XXXX.XXXXX dps     Temp XXXX.XXXXX 'c
 
 ```
 *IMU Calib               *Att.Estimator           *Health
-Ax b +0.1250 s1.0100     deg     roll    pitch    Loop XXXXXX/XXX.XHz
+Ax b +0.1250 s1.0100     still   roll    pitch    Loop XXXXXX/XXX.XHz
 Ay b +0.0000 s1.0000     *CF +1.50000 -30.2500    MAIN XXXXXX
 Az b +0.0000 s1.0000      EKF+1.25000 -30.0000    DISP XXXXXX
 bWx  XXXX.XXXXX dps       Acc+1.00000 -29.7500    GPS  XXXXXX
@@ -206,6 +206,7 @@ bWz  XXXX.XXXXX dps      W +0.50 -0.25+12.00      EST  XXXXXX AST XXXXX
 ```
 - IMU Calib: 가속도 바이어스(b, m/s²)와 배율(s), 자이로 바이어스(°/s). 4Calibration에서 적용한 값입니다.
 - Att.Estimator: 두 자세 추정기의 Roll/Pitch[°]를 나란히 보여 줍니다. 둘 다 매 프레임 돌고, `*`가 붙은 쪽이 지향·극축 정렬에 쓰입니다(5Settings의 `Att filter`).
+  - 첫 줄 `still` / `moving`: 정지 감지 상태입니다. RA 모터가 멈춰 있고 경통이 1초 동안 가만히 있으면 `still`이 되고, 두 필터가 정지 모드로 바뀝니다([ATTITUDE_EKF.md](ATTITUDE_EKF.md) 4절). 추적 중에는 항상 `moving`입니다.
   - `CF`: 상보필터(τ = 1 s). `EKF`: 확장 칼만 필터([ATTITUDE_EKF.md](ATTITUDE_EKF.md)).
   - `Acc`: 가속도만으로 구한 기울기. `sd`: EKF가 스스로 추정한 1σ 오차.
   - `W`: 보정된 각속도 Wx Wy Wz[°/s]. 입력은 보정된 가속도·자이로입니다(DES-ATT-01).

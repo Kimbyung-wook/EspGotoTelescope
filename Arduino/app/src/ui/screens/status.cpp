@@ -49,12 +49,13 @@ void ImuCalibStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/
 
 void AttEstScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   // Roll and pitch [deg] of both filters side by side ('*' = the one in use,
-  // Settings > Att filter), tilt from gravity only, the EKF 1 sigma, gyro rates
+  // Settings > Att filter), tilt from gravity only, the EKF 1 sigma, gyro rates;
+  // header "still" while StillDetector holds (motor stopped, tube at rest)
   const ImuState& m = ctx.tel.imu;
   const bool ekf = ctx.state.cfg.att_filter == config::ATT_FILTER_EKF;
   char r[12], p[12];
   renderTitle(f);
-  f.set(2, "deg     roll    pitch");
+  f.set(2, m.still ? "still   roll    pitch" : "moving  roll    pitch");
   f.set(3, "%cCF %s %s", ekf ? ' ' : '*', fit8(r, m.roll_cf_deg), fit8(p, m.pitch_cf_deg));
   f.set(4, "%cEKF%s %s", ekf ? '*' : ' ', fit8(r, m.roll_ekf_deg), fit8(p, m.pitch_ekf_deg));
   f.set(5, " Acc%s %s", fit8(r, m.roll_acc_deg), fit8(p, m.pitch_acc_deg));

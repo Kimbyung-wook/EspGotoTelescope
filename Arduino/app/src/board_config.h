@@ -48,15 +48,20 @@
 #define IMU_TUBE_DEC_AXIS      2
 
 // ICM20948 ranges set by Imu::begin() (texts on the boot screen: sensors/imu_ranges.h)
-#define IMU_ACCEL_RANGE_G    16     // 2 / 4 / 8 / 16
+// Accel range: 2 g gives 0.06 mg per count (~0.004 deg of tilt); 16 g would be
+// 0.49 mg (~0.03 deg), which shows as steps in the second decimal.
+#define IMU_ACCEL_RANGE_G    2      // 2 / 4 / 8 / 16
 #define IMU_GYRO_RANGE_DPS   250    // 250 / 500 / 1000 / 2000
 #define IMU_MAG_RATE_HZ      10     // 0 = shutdown, 1 = single shot, 10 / 20 / 50 / 100
-// Noise : accel / gyro / temperature are the mean of IMU_AVG_SAMPLES reads per frame
-// (1 / 2 / 4 / 8 / 16; ~1.2 ms of I2C each), taken from the sensor running at its
-// full output rate (~1.1 kHz) behind its own low-pass filter (IMU_DLPF_HZ :
-// 0 = off, 6 / 12 / 24 / 50). The magnetometer keeps its own rate (last read).
-#define IMU_AVG_SAMPLES      8
-#define IMU_DLPF_HZ          24
+// Noise : accel / gyro / temperature of a frame are the mean of samples taken
+// every IMU_SAMPLE_PERIOD_MS across the whole frame (also while the loop waits
+// for the next period; ~1.2 ms of I2C each), so the mean covers ~100 ms. The
+// sensor runs at its full output rate (~1.1 kHz) behind its own low-pass filter
+// (IMU_DLPF_HZ : 0 = off, 6 / 12 / 24 / 50); 6 Hz suits the 10 Hz frame (no
+// noise above half the frame rate folds in). The magnetometer keeps its own
+// rate (last read).
+#define IMU_SAMPLE_PERIOD_MS 10
+#define IMU_DLPF_HZ          6
 
 // Calibration shock limits (DES-CAL-02): a sample whose |w| or |a| is further than
 // this from the running mean spoils the measurement. Tune on the real mount.
@@ -71,6 +76,21 @@
 #define EKF_ACCEL_SD_MPS2      0.05f    // [m/s^2]  default accelerometer noise
 #define EKF_ACCEL_SD_MIN_MPS2  0.02f
 #define EKF_BIAS_WALK_DPS      0.002f   // [deg/s per sqrt(s)] gyro bias drift
+
+// Still detection (estimation/still_detector.h): the RA motor stopped (last
+// frame's command 0), every corrected gyro axis under STILL_GYRO_DPS, |a|
+// within STILL_ACCEL_MPS2 of g and the accelerometer within STILL_TILT_DEG of
+// its 1 s mean, for STILL_HOLD_S. Tracking turns the tube by
+// only ~0.004 deg/s, below the gyro noise, so the motor command decides that
+// part, not the gyro. While still: the gyro rate is taken as 0, the complementary
+// filter averages the tilt over CF_STILL_TAU_S, the EKF lets the angle walk only
+// EKF_STILL_ANGLE_WALK_DEG and learns the gyro bias from the reading.
+#define STILL_GYRO_DPS            0.2f     // [deg/s]
+#define STILL_ACCEL_MPS2          0.1f     // [m/s^2]
+#define STILL_TILT_DEG            1.0f     // [deg]
+#define STILL_HOLD_S              1.0f     // [s]
+#define CF_STILL_TAU_S            10.0f    // [s]
+#define EKF_STILL_ANGLE_WALK_DEG  0.001f   // [deg per sqrt(s)]
 
 // Polar alignment (DES-PA-04): both errors inside these for PA_OK_HOLD_MS -> OK
 #define PA_ALT_TOL_DEG  0.5f

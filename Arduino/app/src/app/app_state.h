@@ -55,6 +55,7 @@ struct ImuState {
   float roll_ekf_deg = 0.0f, pitch_ekf_deg = 0.0f;  // extended Kalman filter
   float roll_ekf_sd_deg = 0.0f, pitch_ekf_sd_deg = 0.0f;  // its 1 sigma
   float ekf_bias_dps[3] = {0.0f, 0.0f, 0.0f};       // gyro bias left (EKF state)
+  bool  still = false;                              // StillDetector: motor stopped, tube at rest
 };
 
 // Power (src/sensors/battery.h): status bar shows "V --.--" until measured

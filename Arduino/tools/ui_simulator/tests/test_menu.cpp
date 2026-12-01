@@ -100,7 +100,7 @@ void test_boot_then_main_menu() {
   EXPECT_LINE(s, 6, "3. GPS is ON");
   EXPECT_LINE(s, 7, "4. Buttons are ON");
   s.tick(sim::FirmwareUi::kBootLineFrames * 2);   // 10 lines: scrolled, line 0 stays
-  EXPECT_SCREEN(s, {"Acc +-16G", "Gyro 250 dps", "Mag 10 Hz", "3. GPS is ON",
+  EXPECT_SCREEN(s, {"Acc +-2G", "Gyro 250 dps", "Mag 10 Hz", "3. GPS is ON",
                     "4. Buttons are ON", "5. GPIO/PWM is ON", "6. Settings new"});
   EXPECT_LINE(s, 0, BOOT_TITLE);
   s.tick(sim::FirmwareUi::kBootHoldFrames - 1);
@@ -263,7 +263,7 @@ void test_imu_screens() {
   s.click();
   // estimator output is checked in test_att_estimator_*; here the raw rows
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 2, "deg     roll    pitch");
+  EXPECT_LINE(s, 2, "moving  roll    pitch");   // gyro 15 deg/s
   EXPECT_LINE(s, 5, " Acc+0.00000 +30.0000");
   EXPECT_LINE(s, 7, "W +1.25 -0.50+15.00");
 }
@@ -323,7 +323,8 @@ double pitchOf(const char* line) { return std::atof(line + 13); }
 void openAttEst(Sim& s) { openMain(s, 2); s.rotate(5); s.click(); }
 
 // The complementary filter (tau 1 s) starts at the first accelerometer tilt
-// and then follows a tilt step with a 1 s time constant. The EKF (no gyro
+// and then follows a tilt step with a 1 s time constant (the step ends still
+// mode: the accelerometer turned by more than STILL_TILT_DEG). The EKF (no gyro
 // motion, accelerometer noise far below the step) moves to the new tilt
 // within a few frames.
 void test_att_estimator_converges() {
@@ -343,7 +344,9 @@ void test_att_estimator_converges() {
   double one_tau = pitchOf(s.line(3));
   CHECK(one_tau > 17.0 && one_tau < 22.0);
   CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.5);   // EKF already there
-  s.tick(100);   // 10 s
+  // At rest again (motor stopped): still mode, the CF averages over 10 s from here
+  EXPECT_LINE(s, 2, "still   roll    pitch");
+  s.tick(800);   // 80 s
   CHECK(std::fabs(pitchOf(s.line(3)) - 30.0) < 0.01);
   CHECK(std::fabs(rollOf(s.line(3))) < 0.01);
   CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.05);
@@ -369,6 +372,30 @@ void test_att_estimator_uses_gyro_bias() {
   openAttEst(s);
   EXPECT_LINE(s, 1, "*Att.Estimator");
   EXPECT_LINE(s, 7, "W +0.00 +0.00 +0.00");
+}
+
+// Still detection: the tube at rest with the RA motor stopped shows "still"
+// after 1 s; with the motor running (tracking, RRcmd) it never does, even
+// though the gyro reads nothing.
+void test_att_estimator_still_only_with_motor_stopped() {
+  Sim s;
+  s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0,\"wy\":0,\"wz\":0}}");
+  s.boot();
+  openAttEst(s);
+  EXPECT_LINE(s, 2, "moving  roll    pitch");
+  s.tick(10);
+  EXPECT_LINE(s, 2, "still   roll    pitch");
+  s.send("{\"type\":\"sensors\",\"imu\":{\"wz\":1.0}}");
+  s.tick(1);
+  EXPECT_LINE(s, 2, "moving  roll    pitch");
+  s.send("{\"type\":\"sensors\",\"imu\":{\"wz\":0}}");
+  s.click();
+  s.rotate(10); s.click();   // Back
+  setRrcmd(s, 40);
+  CHECK(s.motor().pwm == 40);
+  openAttEst(s);
+  s.tick(30);
+  EXPECT_LINE(s, 2, "moving  roll    pitch");
 }
 
 // DES-PA: the tube altitude against the latitude; the motor is stopped meanwhile.
@@ -533,7 +560,8 @@ int main() {
     T(test_gps_screen_shows_sensor_values), T(test_last_gps_fix_is_kept), T(test_last_gps_needs_good_hdop),
     T(test_imu_screens),
     T(test_moon_target), T(test_gyro_bias_calibration),
-    T(test_att_estimator_converges), T(test_att_estimator_uses_gyro_bias), T(test_polar_align),
+    T(test_att_estimator_converges), T(test_att_estimator_uses_gyro_bias),
+    T(test_att_estimator_still_only_with_motor_stopped), T(test_polar_align),
     T(test_target_tracking), T(test_settings_survive_reset), T(test_sleep_and_health),
     T(test_phone_time_power_and_wifi), T(test_protocol_messages),
 #undef T

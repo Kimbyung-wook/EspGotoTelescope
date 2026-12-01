@@ -14,6 +14,7 @@
 #include "../config/settings.h"
 #include "../estimation/attitude_estimator.h"
 #include "../estimation/attitude_ekf.h"
+#include "../estimation/still_detector.h"
 #include "../location/location.h"
 #include "../ui/frame.h"
 #include "../ui/simplegoto_ui.h"
@@ -64,6 +65,8 @@ class Core {
   UiContext ctx_;
   AttitudeEstimator att_est_;   // complementary filter
   AttitudeEkf att_ekf_;
+  StillDetector still_;
+  bool motor_on_ = false;       // last RA motor command != 0 (finish)
   astro::TargetTracker moon_tracker_;     // Moon (lunar rate), once per second
   astro::TargetTracker target_tracker_;   // 1Target, once per second
   loc::LastGpsRecorder last_gps_;         // DES-LOC-02

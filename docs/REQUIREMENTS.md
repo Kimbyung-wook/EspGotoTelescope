@@ -214,5 +214,5 @@
 | DES-PA-02, 04 | 일부 | 고도만. `dAZ`는 `--- no mag`, OK 판정도 고도만 봅니다. |
 | DES-CFG-01~06 | 있음 | 설정 화면에 자편각만 없습니다(DES-MAG-02). 수동 위치를 넣었는지 나타내는 `manual_set`을 형식 끝에 더했습니다(형식 버전 1 유지, 이전 이미지는 0으로 읽힘). |
 | DES-CAL-01~07 | 있음 | 지자기 보정(DES-MAG-01)은 없습니다. 가속도 자세 판정의 "나머지 축이 작다"는 0.35 g로 정했습니다. |
-| DES-UI-01 | 있음 | 4Calibration에 Mag가 아직 없습니다. 3Status 하위는 GPS, Acc/Gyro, Mag/Temp, IMU Calib, Att.Estimator, Health. |
+| DES-UI-01 | 있음 | 4Calibration에 Mag가 아직 없습니다. 3Status 하위는 GPS, RawAcc/Gyro, Calib.Acc/Gyro, Mag/Temp, IMU Calib, Att.Estimator, Health. |
 | DES-UI-02 | 있음 | |

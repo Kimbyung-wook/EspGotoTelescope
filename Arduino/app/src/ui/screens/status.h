@@ -19,10 +19,13 @@ public:
   void render(Frame& f, const UiContext& ctx, char blink) override;
 };
 
+// Accelerometer and gyro: raw sensor values, or with the calibration applied
 class AccGyroScreen : public InfoScreen {
 public:
-  using InfoScreen::InfoScreen;
+  AccGyroScreen(const char* title, bool calibrated) : InfoScreen(title), calibrated_(calibrated) {}
   void render(Frame& f, const UiContext& ctx, char blink) override;
+private:
+  bool calibrated_;
 };
 
 class MagTempScreen : public InfoScreen {

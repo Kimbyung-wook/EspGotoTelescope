@@ -17,7 +17,7 @@ from web_bridge import firmware_version
 TITLES = ["*1Target", "*2Polar Align", "*3Status", "*4Calibration", "*5Settings",
           "*6RA Speed", " "]   # Sleep blanks the title line
 # rotations from the first row to Back/Quit; None = click leaves
-EXIT_ROTATE = [5, 1, 6, 2, 7, 2, None]
+EXIT_ROTATE = [5, 1, 7, 2, 7, 2, None]
 
 failures = 0
 verbose = False
@@ -106,9 +106,9 @@ def main():
         c.click(); c.step()                  # 3Status
         c.rotate(1); c.step()
         c.click()
-        f = c.step()                         # Acc/Gyro
+        f = c.step()                         # RawAcc/Gyro
         check(f["lines"][0] == "T 23:59:58.9 V 12.60", "status bar shows GPS time", f)
-        check(f["lines"][7] == "Wz     -12.50000 dps", "Wz on Acc/Gyro screen", f)
+        check(f["lines"][7] == "Wz     -12.50000 dps", "Wz on RawAcc/Gyro screen", f)
         c.click(); c.step()
 
         # reset with failing devices

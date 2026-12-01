@@ -74,7 +74,7 @@ Main Menu
 ├─ 1Target ────────── Moon / Mercury / Venus / Mars / Jupiter / Saturn / Quit
 │                     └─ 대상 화면: 대상·경통 좌표, dRA/dDEC 안내, Track / Rate / Offset / Back
 ├─ 2Polar Align ───── 고도 오차, 북극성 위치, Confirm aligned / Back
-├─ 3Status ────────── GPS / Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / Back
+├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / Back
 ├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Back
 ├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Save / Reset defaults / Back
 │                     ├─ Location: Mode / Lat / Lon / Alt / Copy GPS fix / Save / Back
@@ -172,17 +172,18 @@ State: adjust            ← adjust / ALT OK. AZ: Polaris / ALIGNED
 ```
 *3Status
 >GPS
- Acc/Gyro
+ RawAcc/Gyro
+ Calib.Acc/Gyro
  Mag/Temp
  IMU Calib
  Att.Estimator
- Health
- Back                   ← 스크롤해서 보임
+ Health                 ← 스크롤해서 보임
+ Back
 ```
 각 화면은 정보만 보여 주고, 클릭하면 3Status로 돌아갑니다.
 
 ```
-*GPS                     *Acc/Gyro                *Mag/Temp
+*GPS                     *RawAcc/Gyro             *Mag/Temp
 Date: 2026/11/21         Ax    XXXX.XXXXX mpss    Mx   XXXX.XXXXX uT
 Time:   12:00:05.400     Ay    XXXX.XXXXX mpss    My   XXXX.XXXXX uT
   GPS Sat  8             Az    XXXX.XXXXX mpss    Mz   XXXX.XXXXX uT
@@ -192,7 +193,7 @@ Pos GPS  Time GPS        Wx    XXXX.XXXXX dps     Temp XXXX.XXXXX 'c
 ```
 - GPS 화면 4번째 줄은 Fix 상태(NoFix/GPS/DGPS)와 위성 수입니다. 3초 넘게 GPS에서 NMEA 문장이 오지 않으면(배선 끊김, 전원) 줄 끝에 `NoLink`가 붙습니다(예: `  GPS Sat  8 NoLink`). 이때 날짜·시각·좌표는 마지막으로 받은 값이고, 위치·시각 출처로는 쓰지 않습니다(5번째 줄이 `LAST`/`MAN`/`---`로 바뀜. Location의 `Copy GPS fix`도 `(none)`).
 - GPS 화면 5번째 줄은 지금 쓰는 위치 출처(`GPS`/`LAST`/`MAN`/`---`)와 시각 출처(`GPS`/`MAN`/`PHN`/`---`)입니다(DES-LOC-01).
-- Acc/Gyro, Mag/Temp는 보정 전 원시값입니다.
+- RawAcc/Gyro, Mag/Temp는 보정 전 원시값입니다. **Calib.Acc/Gyro**는 같은 배치로 보정을 적용한 값(자이로 바이어스를 빼고, 가속도는 `(a − 바이어스) / 배율`)을 보여 줍니다. 자세 추정에 들어가는 값이 이것입니다.
 
 ```
 *IMU Calib               *Att.Estimator           *Health
@@ -231,16 +232,17 @@ Wz    +0.12500 dps       bWz   +0.12500 dps       Wz +0.12500 +0.10000
 **Accel 6-pos** (DES-CAL-04~06): X+, X−, Y+, Y−, Z+, Z− 순서로 그 축을 위로 향하게 둡니다. 자세가 맞으면(그 축 0.8 g 넘게, 나머지 0.35 g 안) 1초 기다린 뒤 5초 잽니다.
 ```
 *Accel Calib             *Accel Calib
-Step 1/6 X+ up           Apply?  new      old
+Step 1/6 Ax +9.8         Apply?  new      old
 Ax    +9.80665 mpss      Ax +0.12000 +0.10000     ← 바이어스(m/s²) 새 값, 쓰던 값
 Ay    +0.00000 mpss      Ay -0.08000 +0.00000
 Az    +0.10000 mpss      Az +0.25000 +0.20000
-Turn X+ up, hold         s1.0100 0.9900 1.0200    ← 배율 X Y Z
+Turn to Ax +9.8, hold    s1.0100 0.9900 1.0200    ← 배율 X Y Z
 >Cancel                  >Apply   Discard
 ```
 - 결과 화면은 축마다 **왼쪽에 새로 잰 바이어스, 오른쪽에 지금 쓰는 값**을 보여 주므로 `Apply` 전에 비교할 수 있습니다(자이로도 같음). 값이 커서 8자를 넘으면 소수 자릿수를 줄입니다.
 - 자이로 보정 화면과 같은 배치입니다: 2번째 줄 상태, 3~5번째 줄 축별 값, 6번째 줄 보조 정보, 7번째 줄 선택.
-- 6번째 줄은 `Turn X+ up, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo X+ up`을 보여 줍니다.
+- 단계 안내는 칩에 인쇄된 화살표가 아니라 **화면 값 기준**입니다(`Ax +9.8`, `Ax -9.8`, `Ay +9.8` …). 경통 좌표의 X축은 칩 X축과 부호가 반대라서, `Ax +9.8` 단계는 칩의 X 화살표가 아래를 향합니다.
+- 6번째 줄은 `Turn to Ax +9.8, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo Ax +9.8`을 보여 줍니다.
 - 배율이 0.9~1.1, |바이어스|가 1 m/s² 안이 아니면 `Bad result. Retry`와 `Retry`/`Quit`입니다.
 - 경통에 붙인 채로는 6방향을 만들기 어려우므로 IMU를 떼어 평평한 곳에서 하고 같은 방향으로 다시 붙입니다.
 

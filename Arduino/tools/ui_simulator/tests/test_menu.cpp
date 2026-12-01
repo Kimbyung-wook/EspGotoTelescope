@@ -174,8 +174,8 @@ void test_gps_screen_shows_sensor_values() {
          "\"minute\":5,\"seconds\":7,\"milliseconds\":450,\"lat\":-33.5,\"lon\":-70.25,"
          "\"fix\":2,\"sats\":11}}");
   openMain(s, 2);
-  EXPECT_SCREEN(s, {"*3Status", "?GPS", " Acc/Gyro", " Mag/Temp", " IMU Calib",
-                    " Att.Estimator", " Health"});
+  EXPECT_SCREEN(s, {"*3Status", "?GPS", " RawAcc/Gyro", " Calib.Acc/Gyro", " Mag/Temp",
+                    " IMU Calib", " Att.Estimator"});
   s.click();
   EXPECT_LINE(s, 0, "T 21: 5: 7.4 V 12.60");
   EXPECT_SCREEN(s, {"*GPS", "Date: 2026/03/09", "Time:   21:05:07.450", " DGPS Sat 11",
@@ -244,9 +244,14 @@ void test_imu_screens() {
   s.rotate(1);
   s.click();
   // Firmware math is single-precision float: asinf(0.5) -> 30.00001 deg below.
-  EXPECT_SCREEN(s, {"*Acc/Gyro", "Ax      -4.90333 mpss", "Ay       0.00000 mpss",
+  EXPECT_SCREEN(s, {"*RawAcc/Gyro", "Ax      -4.90333 mpss", "Ay       0.00000 mpss",
                     "Az       8.49281 mpss", "Wx       1.25000 dps", "Wy      -0.50000 dps",
                     "Wz      15.00000 dps"});
+  s.click();
+  s.rotate(1);
+  s.click();
+  EXPECT_LINE(s, 1, "*Calib.Acc/Gyro");   // no calibration yet: same values
+  EXPECT_LINE(s, 5, "Wx       1.25000 dps");
   s.click();
   s.rotate(1);
   s.click();
@@ -305,7 +310,7 @@ void test_gyro_bias_calibration() {
   s.rotate(2);
   s.click();                 // Back
   openMain(s, 2);
-  s.rotate(3);
+  s.rotate(4);
   s.click();                 // IMU Calib shows the new bias
   EXPECT_LINE(s, 1, "*IMU Calib");
   EXPECT_LINE(s, 6, "bWy    -0.25000 dps");
@@ -320,7 +325,7 @@ double valueOf(const char* line) {
   return v;
 }
 
-void openAttEst(Sim& s) { openMain(s, 2); s.rotate(4); s.click(); }
+void openAttEst(Sim& s) { openMain(s, 2); s.rotate(5); s.click(); }
 
 // The complementary filter (tau 1 s) starts at the first accelerometer tilt
 // and then follows a tilt step with a 1 s time constant.
@@ -471,7 +476,7 @@ void test_sleep_and_health() {
   s.click();
   EXPECT_LINE(s, 7, "?Sleep");
   openMain(s, 2);
-  s.rotate(5);
+  s.rotate(6);
   s.click();
   EXPECT_SCREEN(s, {"*Health", "Loop 100000/ 10.0Hz", "MAIN  24300", "DISP  21800",
                     "GPS     650", "IMU    1250", "EST     180 AST  4000"});

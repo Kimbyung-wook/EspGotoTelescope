@@ -73,7 +73,7 @@ void Imu::sample(unsigned long now_us) {
   device_.getEvent(&accel, &gyro, &temp, &mag);
   const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
   const float w[3] = {gyro.gyro.x, gyro.gyro.y, gyro.gyro.z};
-  mean_.add(a, w, temp.temperature);
+  mean_.add(a, w, icmTemperatureFix(temp.temperature));   // sign lost in the library
   mag_[0] = mag.magnetic.x; mag_[1] = mag.magnetic.y; mag_[2] = mag.magnetic.z;
   last_sample_us_ = now_us;
 }

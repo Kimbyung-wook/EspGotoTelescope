@@ -137,7 +137,7 @@ static const char* const ITEM[SimpleGoToUi::MAIN_ITEMS] = {
 static const int TO_BACK[SimpleGoToUi::MAIN_ITEMS] = {
   5,   // Target menu : starts on Mercury, Quit is item 6
   1,   // Polar Align : Confirm, Back
-  7,   // Status : 7 screens, Back
+  8,   // Status : 8 screens, Back
   2,   // Calibration : Gyro, Accel, Back
   8,   // Settings : 9 items
   2,   // RA Speed : RRcmd, RRate, Quit
@@ -183,6 +183,38 @@ TEST(ui_raw_and_calibrated_acc_gyro) {
 }
 
 // Att.Estimator: both filters side by side, '*' on the one Settings chose
+// I2C Scan: asks the main loop to scan while open; address left, known name right
+TEST(ui_i2c_scan_names_known_devices) {
+  UiFixture u;
+  u.open(2);
+  u.step(7); u.click();
+  CHECK_STR(u.f.lines[1], "*I2C Scan");
+  CHECK_STR(u.f.lines[2], "Scanning...");
+  CHECK(u.ctx.state.i2c_scan_open);
+  I2cScanResult& r = u.ctx.tel.i2c;
+  r.valid = true; r.count = 0;
+  u.step();
+  CHECK_STR(u.f.lines[1], "*I2C Scan    0 found");
+  CHECK_STR(u.f.lines[2], "No device");
+  const uint8_t found[] = {0x0C, 0x3C, 0x48, 0x68, 0x69, 0x70, 0x76};
+  r.count = 7;
+  for (int i = 0; i < 7; i++) r.addr[i] = found[i];
+  u.step();
+  CHECK_STR(u.f.lines[1], "*I2C Scan    7 found");
+  CHECK_STR(u.f.lines[2], "0x0C AK09916 Mag");
+  CHECK_STR(u.f.lines[3], "0x3C SSD1306 OLED");
+  CHECK_STR(u.f.lines[4], "0x48 unknown");
+  CHECK_STR(u.f.lines[5], "0x68 ICM20948 AD0=0");
+  CHECK_STR(u.f.lines[6], "0x69 ICM20948 IMU");
+  CHECK_STR(u.f.lines[7], "0x70 unknown");
+  u.step(5);                                       // dial scrolls to the last one
+  CHECK_STR(u.f.lines[2], "0x3C SSD1306 OLED");
+  CHECK_STR(u.f.lines[7], "0x76 unknown");
+  u.click();                                       // back to 3Status
+  CHECK(u.ui.manager().depth() == 2);
+  CHECK(!u.ctx.state.i2c_scan_open);
+}
+
 TEST(ui_att_estimator_compares_both_filters) {
   UiFixture u;
   ImuState& m = u.ctx.tel.imu;
@@ -509,6 +541,22 @@ TEST(ui_target_select_guidance_and_tracking) {
   u.click();                                     // done; the dial moves the cursor again
   u.step(1);
   CHECK_NEAR(u.ctx.state.cfg.track_offset, -2.0, 1e-6);
+  // Sync: needs the two mirror answers of the tube
+  CHECK_STR(u.f.lines[7] + 1, "Sync to target");
+  u.click();
+  CHECK(!u.ctx.state.synced);                    // no candidates: nothing to sync
+  t.target.ha_deg = 10.0;
+  t.scope.cand_valid = true;
+  t.scope.cand_ha_deg[0] = 8.5;   t.scope.cand_dec_deg[0] = 14.2;   // near the target
+  t.scope.cand_ha_deg[1] = -8.5;  t.scope.cand_dec_deg[1] = 14.2;   // its mirror image
+  u.click();
+  CHECK(u.ctx.state.synced);
+  CHECK(u.ctx.state.sync_count == 1);
+  CHECK_NEAR(u.ctx.state.sync_dha_deg, 1.5, 1e-5);
+  CHECK_NEAR(u.ctx.state.sync_ddec_deg, -0.27, 1e-5);
+  u.step();
+  CHECK_STR(u.f.lines[7] + 1, "Sync  +1.50  -0.27");
+  u.step(1);
   CHECK_STR(u.f.lines[7] + 1, "Back");
   t.ra_calibrated = false;
   u.step();
@@ -661,6 +709,29 @@ TEST(ui_time_manual_clock) {
   CHECK_STR(u.f.lines[1], "*5Settings");
 }
 
+// Status bar clock: UTC by default, local (UTC + offset) once Bar clock is Local
+TEST(ui_status_bar_clock_utc_or_local) {
+  UiFixture u;
+  Telemetry& t = u.ctx.tel;
+  t.obs.time_source = loc::TIME_GPS;
+  t.obs.clock_hour = 20; t.obs.clock_minute = 30; t.obs.clock_second = 5; t.obs.clock_ms = 400;
+  u.ctx.state.cfg.utc_offset_min = 540;            // UTC+9
+  u.step();
+  CHECK_STR(u.f.lines[0], "T 20:30: 5.4 V 12.60");
+  u.open(4); u.step(2); u.click();                // Time >
+  u.step(8);
+  CHECK_STR(u.f.lines[7] + 1, "Bar clock UTC");
+  u.click();
+  CHECK_STR(u.f.lines[7] + 1, "Bar clock Local");
+  CHECK(u.ctx.state.cfg.bar_clock_local == 1);
+  CHECK(u.ctx.state.settings_save_request);
+  u.step();                                        // status bar drawn before the click
+  CHECK_STR(u.f.lines[0], "T  5:30: 5.4 V 12.60");   // 20:30 UTC = 05:30 next day
+  u.ctx.state.cfg.utc_offset_min = -330;            // UTC-05:30
+  u.step();
+  CHECK_STR(u.f.lines[0], "T 15: 0: 5.4 V 12.60");
+}
+
 TEST(ui_time_set_clamps_the_day) {
   UiFixture u;
   u.open(4); u.step(2); u.click();
@@ -688,15 +759,17 @@ TEST(ui_lines_never_overflow) {
   t.scope.tube_alt_deg = -90.0; t.scope.polaris_valid = true; t.scope.polaris_ha_deg = -179.99;
   t.target.valid = true; t.target_index = 1; t.target.ra_deg = 359.99999; t.target.dec_deg = -89.9;
   t.target.alt_deg = -90.0; t.target.az_deg = 359.99;
+  t.i2c.valid = true; t.i2c.count = I2cScanResult::MAX; t.i2c.more = true;   // a stuck bus
+  for (int i = 0; i < I2cScanResult::MAX; i++) t.i2c.addr[i] = (uint8_t)(0x68 + i);
   t.scope.valid = true; t.scope.ra_deg = 0.00001; t.scope.dec_deg = 89.9;
   s.ra_speed_cmd = -9999.0f; s.cfg.ra_duty_at_sidereal = -9999.0f; s.cfg.track_offset = -9999.0f;
   s.cfg.gyro_bias[0] = -999.0f; s.cfg.accel_bias[0] = -99.0f; s.cfg.accel_scale[0] = 1.1f;
   s.cfg.manual_lat_deg = -90.0; s.cfg.manual_lon_deg = -180.0; s.cfg.manual_alt_m = -1000.0f;
   s.cfg.utc_offset_min = -720; s.cfg.guide_tolerance_deg = 20.0f;
   // sub pages opened from each main item (-1 = none)
-  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][8] = {
+  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][9] = {
     {1, -1},                          // Target menu : Mercury
-    {-1}, {0, 1, 2, 3, 4, 5, 6, -1},  // Polar Align ; Status screens
+    {-1}, {0, 1, 2, 3, 4, 5, 6, 7, -1},  // Polar Align ; Status screens
     {0, 1, -1},                       // Calibration : Gyro, Accel
     {1, 2, -1},                       // Settings : Location, Time
     {-1}, {-1},

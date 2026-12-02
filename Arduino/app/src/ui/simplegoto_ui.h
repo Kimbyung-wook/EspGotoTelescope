@@ -14,7 +14,7 @@
 class SimpleGoToUi {
 public:
   static const int MAIN_ITEMS = 7;
-  static const int STATUS_ITEMS = 8;     // 7 screens + Back
+  static const int STATUS_ITEMS = 9;     // 8 screens + Back
   static const int CALIB_ITEMS = 3;      // Gyro, Accel, Back
 
   SimpleGoToUi();
@@ -35,6 +35,7 @@ private:
   ImuCalibStatusScreen imu_calib_status_;
   AttEstScreen         att_est_;
   HealthScreen         health_;
+  I2cScanScreen        i2c_scan_;
   Screen* status_targets_[STATUS_ITEMS];
   MenuScreen           status_;
   // Calibration

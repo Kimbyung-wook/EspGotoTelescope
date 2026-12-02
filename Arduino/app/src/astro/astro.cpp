@@ -378,6 +378,7 @@ MountPose foldPose(double h, double d) {
   p.dec_deg = d;
   return p;
 }
+}  // namespace
 
 double separationDeg(double ra1, double dec1, double ra2, double dec2) {
   double c = sind(dec1) * sind(dec2) + cosd(dec1) * cosd(dec2) * cosd(ra1 - ra2);
@@ -385,7 +386,6 @@ double separationDeg(double ra1, double dec1, double ra2, double dec2) {
   if (c < -1.0) c = -1.0;
   return acos(c) * R2D;
 }
-}  // namespace
 
 bool poseCandidatesFromUp(const double up_in[3], double lat_deg, MountPose out[2]) {
   const double n = sqrt(up_in[0] * up_in[0] + up_in[1] * up_in[1] + up_in[2] * up_in[2]);

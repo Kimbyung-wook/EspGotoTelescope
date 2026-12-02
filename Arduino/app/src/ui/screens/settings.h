@@ -25,10 +25,10 @@ private:
   int step_ = 0;
 };
 
-// Time : manual date/time (local), UTC offset, Set clock
+// Time : manual date/time (local), UTC offset, Set clock, status bar clock UTC / Local
 class TimeScreen : public PageScreen {
 public:
-  enum Item { YEAR = 0, MONTH, DAY, HOUR, MINUTE, SECOND, UTC_OFFSET, SET, BACK, ITEMS };
+  enum Item { YEAR = 0, MONTH, DAY, HOUR, MINUTE, SECOND, UTC_OFFSET, SET, BAR_CLOCK, BACK, ITEMS };
   static const int INFO_LINES = 1;
   static const int OFFSET_STEP_MIN = 15;
   TimeScreen() : PageScreen(INFO_LINES, ITEMS) {}

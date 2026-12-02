@@ -12,7 +12,7 @@ public:
   // Rows 2-7 are a window over INFO_LINES info lines + the items (PageScreen):
   // turning the dial scrolls the whole page.
   static const int INFO_LINES = 7;              // R.A., DEC., T.R.A., T.DEC., dRA, dDEC, ALT/AZ
-  enum Item { TRACK = 0, RATE, OFFSET, BACK, ITEMS };
+  enum Item { TRACK = 0, RATE, OFFSET, SYNC, BACK, ITEMS };
   TargetScreen() : PageScreen(INFO_LINES, ITEMS) {}
   void onEnter(UiContext& /*ctx*/) override { cursor_.reset(); editing_ = false; }
   void onRotate(int delta, UiContext& ctx) override;

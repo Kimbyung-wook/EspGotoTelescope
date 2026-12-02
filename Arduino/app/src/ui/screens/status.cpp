@@ -63,6 +63,34 @@ void AttEstScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   f.set(7, "W%+6.2f%+6.2f%+6.2f", clampAbs(m.corr.wx, 99.99f), clampAbs(m.corr.wy, 99.99f), clampAbs(m.corr.wz, 99.99f));
 }
 
+void I2cScanScreen::onRotate(int delta, UiContext& ctx) {
+  const int rows = ctx.tel.i2c.count + (ctx.tel.i2c.more ? 1 : 0);
+  const int last = rows > ROWS ? rows - ROWS : 0;
+  top_ += delta;
+  if (top_ > last) top_ = last;
+  if (top_ < 0) top_ = 0;
+}
+
+void I2cScanScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
+  const I2cScanResult& r = ctx.tel.i2c;
+  if (!r.valid) {
+    renderTitle(f);
+    f.set(2, "Scanning...");
+    return;
+  }
+  f.set(1, "*%-11s%2d found", title_, r.count);
+  if (r.count == 0) { f.set(2, "No device"); return; }
+  const int rows = r.count + (r.more ? 1 : 0);
+  int top = top_ > rows - ROWS ? rows - ROWS : top_;
+  if (top < 0) top = 0;
+  for (int i = 0; i < ROWS && top + i < rows; i++) {
+    const int k = top + i;
+    if (k >= r.count) { f.set(2 + i, "more..."); break; }
+    const char* name = i2cDeviceName(r.addr[k]);
+    f.set(2 + i, "0x%02X %s", r.addr[k], name ? name : "unknown");
+  }
+}
+
 void HealthScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   const Telemetry& t = ctx.tel;
   renderTitle(f);

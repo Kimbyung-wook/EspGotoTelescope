@@ -54,6 +54,9 @@ struct Settings {
   uint8_t att_filter;            // ATT_FILTER_CF / ATT_FILTER_EKF
   float   gyro_sd[3];            // [deg/s]  Gyro Bias sd
   float   accel_sd[3];           // [m/s^2]  Accel 6-pos sd (mean over the six poses)
+
+  // Status bar clock: UTC (0, default) or local = UTC + utc_offset_min (1)
+  uint8_t bar_clock_local;
 };
 
 enum AttFilter : uint8_t { ATT_FILTER_CF = 0, ATT_FILTER_EKF = 1 };

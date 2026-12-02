@@ -74,6 +74,7 @@ void fields(Io& io, S& s) {
   io.u8(s.att_filter);
   for (int i = 0; i < 3; i++) io.f32(s.gyro_sd[i]);
   for (int i = 0; i < 3; i++) io.f32(s.accel_sd[i]);
+  io.u8(s.bar_clock_local);
 }
 
 // Writer takes values, Reader takes references : small adapters for fields()
@@ -159,6 +160,7 @@ int sanitize(Settings& s) {
   n += fix(s.track_target, d.track_target, 0.0, 15.0);
   n += fix(s.guide_tolerance_deg, d.guide_tolerance_deg, 0.05, 20.0);
   if (s.att_filter > ATT_FILTER_EKF) { s.att_filter = d.att_filter; n++; }
+  if (s.bar_clock_local > 1) { s.bar_clock_local = d.bar_clock_local; n++; }
   for (int i = 0; i < 3; i++) {
     n += fix(s.gyro_sd[i], d.gyro_sd[i], 0.0, 10.0);
     n += fix(s.accel_sd[i], d.accel_sd[i], 0.0, 10.0);

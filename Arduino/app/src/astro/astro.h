@@ -75,6 +75,8 @@ int daysInMonth(int year, int month);       // Gregorian, 28..31 (31 for a bad m
 // ---- angles
 double wrap360(double deg);
 double wrap180(double deg);                    // -180..180
+// Angle between two directions (RA or HA, Dec), degrees
+double separationDeg(double ra1, double dec1, double ra2, double dec2);
 
 // ---- bodies (jd_tt = ephemeris time)
 double obliquityDeg(double jd_tt);             // mean obliquity of date

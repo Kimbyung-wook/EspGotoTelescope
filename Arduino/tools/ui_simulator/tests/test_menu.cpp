@@ -451,6 +451,8 @@ void test_target_tracking() {
   CHECK(s.motor().pwm == 20);  // the offset alone drives the motor
   s.click();   // done
   s.rotate(1);
+  EXPECT_LINE(s, 7, "?Sync to target");
+  s.rotate(1);
   EXPECT_LINE(s, 7, "?Back   (RA uncal)");
   s.click();   // Back to the target list
   EXPECT_LINE(s, 5, "?Mars     TRACKING");
@@ -509,6 +511,19 @@ void test_sleep_and_health() {
                     "GPS     650", "IMU    1250", "EST     180 AST  4000"});
 }
 
+// I2C Scan: the simulator answers like the board (OLED 0x3C, ICM20948 0x69)
+void test_i2c_scan() {
+  Sim s;
+  s.boot();
+  openMain(s, 2);
+  s.rotate(7);
+  s.click();
+  EXPECT_SCREEN(s, {"*I2C Scan    2 found", "0x3C SSD1306 OLED", "0x69 ICM20948 IMU",
+                    "", "", "", ""});
+  s.click();
+  EXPECT_LINE(s, 1, "*3Status");
+}
+
 void test_phone_time_power_and_wifi() {
   Sim s;
   s.send("{\"type\":\"sensors\",\"gps\":{\"fix\":0,\"sats\":0}}");
@@ -562,7 +577,7 @@ int main() {
     T(test_moon_target), T(test_gyro_bias_calibration),
     T(test_att_estimator_converges), T(test_att_estimator_uses_gyro_bias),
     T(test_att_estimator_still_only_with_motor_stopped), T(test_polar_align),
-    T(test_target_tracking), T(test_settings_survive_reset), T(test_sleep_and_health),
+    T(test_target_tracking), T(test_settings_survive_reset), T(test_sleep_and_health), T(test_i2c_scan),
     T(test_phone_time_power_and_wifi), T(test_protocol_messages),
 #undef T
   };

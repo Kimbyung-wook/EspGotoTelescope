@@ -4,10 +4,10 @@
 
 ```cpp
 #define SIMPLEGOTO_NAME    "SimpleGoTo"
-#define SIMPLEGOTO_VERSION "0.4.0"
+#define SIMPLEGOTO_VERSION "0.5.0"
 ```
 
-- 부팅 화면 첫 줄(`SimpleGoTo v0.4.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
+- 부팅 화면 첫 줄(`SimpleGoTo v0.5.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
 - PC 데모(`tools/ui_simulator/gui/web_bridge.py`)도 같은 파일을 읽어 보냅니다.
 
 ## 번호 규칙
@@ -20,6 +20,20 @@
 - 버전을 올리는 커밋은 메시지에 새 버전을 적습니다.
 
 ## 기록
+
+### 0.5.0 (2026-12-02)
+- 자세 추정에 확장 칼만 필터(EKF) 추가: roll, pitch, 남은 자이로 바이어스 3. 잡음은 보정에서 잰 sd. 5Settings `Att filter`(CF/EKF)로 고르고, 3Status → Att.Estimator에서 CF·EKF·Acc·EKF sd를 나란히 봄([ATTITUDE_EKF.md](ATTITUDE_EKF.md)).
+- 정지 감지: RA 모터가 멈추고 경통이 1초 가만히 있으면 `still`. CF는 τ 10 s로 평균, EKF는 각도를 고정하고 자이로 바이어스를 다시 배움. 추적 중에는 항상 `moving`.
+- IMU 잡음 줄이기: 가속도 ±2 g, 센서 DLPF 6 Hz, 10 ms마다 샘플해 프레임 전체(~100 ms) 평균.
+- IMU 온도: 라이브러리가 부호를 잃어 21 °C 아래에서 196.3 °C 높게 나오던 것을 고침.
+- 보정: Gyro Bias·Accel 6-pos 결과 화면에 새 값과 쓰던 값을 나란히. 가속도 6방향 안내를 화면 값 기준(`Ax +9.8` 등)으로. Apply 때 sd도 저장.
+- 3Status: `RawAcc/Gyro`(원시값)와 `Calib.Acc/Gyro`(보정 적용값)로 나눔. `I2C Scan` 추가(응답한 주소와 아는 부품 이름).
+- 상태바 시각을 UTC 또는 지역 시각으로(5Settings → Time → `Bar clock`, 설정 끝에 `bar_clock_local` 추가).
+- 지향: 대상 화면에 `Sync` 추가(경통을 대상에 맞추고 클릭하면 가대 HA/Dec 오프셋을 두고 더함, 전원을 끄면 지워짐). 거울상 두 답은 직전 답에 이어지는 쪽을 고름(처음과 Sync 직후에는 대상 쪽).
+- README.md 추가.
+- 로터리: 인터럽트와 그레이 코드 상태표로 다시 씀(시간 디바운스 없앰).
+- 설정 형식 끝에 `att_filter`, `gyro_sd[3]`, `accel_sd[3]`, `bar_clock_local`을 붙임(이전 설정은 기본값으로 읽힘).
+- 실물(전장 점검, 망원경에 달기 전): 자이로·가속도 보정 끝까지 완료, Raw/Calib 화면, 정지 시 셋째 자리 정도 흔들림 확인.
 
 ### 0.4.0 (2026-11-24)
 - 구조 정리([REFACTORING.md](REFACTORING.md) 0~6단계): 메인 루프 한 벌(`app::Core`, 보드와 시뮬레이터가 같이 씀), 앱 상태를 `app/`으로, 저장 설정 한 벌(`UiState::cfg`), 화면 파일 나누기(`ui/screens/`), 장치 코드(`Oled`, `Gps`, `StopwatchUs`) 정리. 저장 형식은 그대로.

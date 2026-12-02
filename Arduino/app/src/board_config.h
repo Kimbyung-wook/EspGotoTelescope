@@ -116,6 +116,8 @@
 /************************************/
 #define GPS_PORT    Serial  // UART0 : shared with USB, no debug print
 #define OLED_I2C_ADDRESS 0x3C
+// 3Status > I2C Scan: rescan period while the screen is open (names: sensors/i2c_devices.h)
+#define I2C_SCAN_PERIOD_MS 2000
 
 /************************************/
 // Main loop

@@ -110,3 +110,58 @@ void AccelCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
   }
   f.set(7, "%cCancel", blink);
 }
+
+/************************************/
+// Magnetometer sphere fit (DES-MAG-01)
+/************************************/
+void MagCalibScreen::apply(config::Settings& cfg) const {
+  for (int i = 0; i < 3; i++) {
+    cfg.mag_offset[i] = calib_.offset(i);
+    cfg.mag_scale[i] = 1.0f;                     // the sphere fit has no per-axis scale
+  }
+}
+
+void MagCalibScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
+  using M = cal::MagCalibration;
+  if (calib_.state() == M::MEASURE) {
+    if (!choice_.first()) { mgr.pop(); return; }        // Cancel : old values stay
+    refused_ = !calib_.finish();                         // Done
+    return;
+  }
+  CalibScreen::onClick(mgr, ctx);
+}
+
+void MagCalibScreen::render(Frame& f, const UiContext& ctx, char blink) {
+  using M = cal::MagCalibration;
+  const ImuData& d = ctx.tel.imu.raw;
+  f.set(1, "*Mag Calib");
+  if (calib_.state() == M::RESULT || calib_.state() == M::FAILED) {
+    const bool ok = calib_.state() == M::RESULT;
+    const float* old = ctx.state.cfg.mag_offset;
+    switch (calib_.fail()) {
+      case M::FAIL_FIT:   f.set(2, "Bad fit. Turn more"); break;
+      case M::FAIL_FIELD: f.set(2, "Field odd. Retry"); break;
+      case M::FAIL_RMS:   f.set(2, "Noisy fit. Retry"); break;
+      default:            f.set(2, "Apply?  new      old"); break;
+    }
+    newOld(f, 3, "Ox", calib_.offset(0), old[0]);
+    newOld(f, 4, "Oy", calib_.offset(1), old[1]);
+    newOld(f, 5, "Oz", calib_.offset(2), old[2]);
+    f.set(6, "R %5.1f uT rms %4.1f", calib_.field(), calib_.rms());
+    if (ok) choice_.render(f, 7, "Apply", "Discard", blink);
+    else    choice_.render(f, 7, "Retry", "Quit", blink);
+    return;
+  }
+  f.set(2, "Turn all ways %4d s", calib_.elapsedS());
+  const float m[3] = {d.mx, d.my, d.mz};
+  for (int i = 0; i < 3; i++)
+    f.set(3 + i, "M%c %+6.1f span%5.1f%c", "xyz"[i], m[i], calib_.span(i), calib_.spanOk(i) ? ' ' : '<');
+  if (refused_ && !calib_.enough()) {
+    if (calib_.samples() < M::MIN_SAMPLES) f.set(6, "Keep turning (%lus)", (unsigned long)(M::MIN_SAMPLES / 10));
+    else                                   f.set(6, "Turn more: span < %d", (int)M::SPAN_MIN_UT);
+  } else {
+    f.set(6, "n %4lu %s", calib_.samples(), calib_.enough() ? "ready, Done" : "");
+  }
+  choice_.render(f, 7, "Done", "Cancel", blink);
+}
+

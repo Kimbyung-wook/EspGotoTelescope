@@ -120,6 +120,59 @@ private:
   float noise_sum_[3] = {0, 0, 0};                    // sum of the steps' sd
 };
 
+/************************************/
+// Magnetometer hard iron, sphere fit (DES-MAG-01)
+//   |m - c|^2 = R^2  ->  m.m = 2 c.m + (R^2 - c.c) : linear least squares in
+//   (cx, cy, cz, k). Only the 4x4 normal equations are summed (no sample buffer).
+//   The user turns the tube every way and clicks Done; too little turning on an
+//   axis keeps measuring ("Turn more").
+/************************************/
+class MagCalibration {
+public:
+  enum State { IDLE, MEASURE, RESULT, FAILED };
+  enum Fail { FAIL_NONE = 0, FAIL_FIT, FAIL_FIELD, FAIL_RMS };
+  static const unsigned long MIN_SAMPLES = 100;     // 10 s at 10 Hz
+  static constexpr float SPAN_MIN_UT = 30.0f;       // each axis turned through this much
+  static constexpr float FIELD_MIN_UT = 15.0f, FIELD_MAX_UT = 100.0f;   // Earth 25..65 uT
+  static constexpr float RMS_MAX = 0.15f;           // residual / field
+  static constexpr float OFFSET_MAX_UT = 500.0f;
+
+  void start(unsigned long now_ms);
+  void update(unsigned long now_ms, const ImuData& raw);
+  // Done: false (keeps measuring) while samples or the spans are too small
+  bool finish();
+  State state() const { return state_; }
+  Fail  fail() const { return fail_; }
+  int   elapsedS() const { return (int)((last_ms_ - start_ms_) / 1000); }
+  unsigned long samples() const { return n_; }
+  float span(int i) const { return n_ ? max_[i] - min_[i] : 0.0f; }
+  bool  spanOk(int i) const { return span(i) >= SPAN_MIN_UT; }
+  bool  enough() const;
+  float offset(int i) const { return offset_[i]; }
+  float field() const { return field_; }           // fitted radius [uT]
+  float rms() const { return rms_; }               // residual |m - c| - R, rms [uT] (approx.)
+  // Fit of the sums so far; false if singular (points on a plane or a line)
+  bool  solve(float offset[3], float& field, float& rms) const;
+private:
+  void reset();
+  State state_ = IDLE;
+  Fail fail_ = FAIL_NONE;
+  unsigned long start_ms_ = 0, last_ms_ = 0, n_ = 0;
+  double ata_[4][4] = {}, atb_[4] = {};
+  double sum_bb_ = 0.0;                             // sum |m|^4, for the residual
+  float min_[3] = {0, 0, 0}, max_[3] = {0, 0, 0};
+  float offset_[3] = {0, 0, 0}, field_ = 0.0f, rms_ = 0.0f;
+};
+
+// Magnetometer with the calibration applied: (m - offset) / scale
+inline ImuData withMagCalibration(const ImuData& d, const float offset[3], const float scale[3]) {
+  ImuData c = d;
+  c.mx = (d.mx - offset[0]) / (scale[0] != 0.0f ? scale[0] : 1.0f);
+  c.my = (d.my - offset[1]) / (scale[1] != 0.0f ? scale[1] : 1.0f);
+  c.mz = (d.mz - offset[2]) / (scale[2] != 0.0f ? scale[2] : 1.0f);
+  return c;
+}
+
 // Accelerometer with the six-position result applied: (a - b) / s
 inline ImuData withAccelCalibration(const ImuData& d, const float bias[3], const float scale[3]) {
   ImuData c = d;

@@ -75,7 +75,7 @@ Main Menu
 │                     └─ 대상 화면: 대상·경통 좌표, dRA/dDEC 안내, Track / Rate / Offset / Sync / Back
 ├─ 2Polar Align ───── 고도 오차, 북극성 위치, Confirm aligned / Back
 ├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / I2C Scan / Back
-├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Back
+├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Mag / Back
 ├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Att filter / Save / Reset defaults / Back
 │                     ├─ Location: Mode / Lat / Lon / Alt / Copy GPS fix / Save / Back
 │                     └─ Time: Year … Second / UTC offset / Set clock / Bar clock / Back
@@ -192,12 +192,13 @@ Date: 2026/11/21         Ax    XXXX.XXXXX mpss    Mx   XXXX.XXXXX uT
 Time:   12:00:05.400     Ay    XXXX.XXXXX mpss    My   XXXX.XXXXX uT
   GPS Sat  8             Az    XXXX.XXXXX mpss    Mz   XXXX.XXXXX uT
 Pos GPS  Time GPS        Wx    XXXX.XXXXX dps     Temp XXXX.XXXXX 'c
- N  37.56650000 DEG      Wy    XXXX.XXXXX dps
+ N  37.56650000 DEG      Wy    XXXX.XXXXX dps     |M|  XXXX.XXXXX uT
  E 126.97800000 DEG      Wz    XXXX.XXXXX dps
 ```
 - GPS 화면 4번째 줄은 Fix 상태(NoFix/GPS/DGPS)와 위성 수입니다. 3초 넘게 GPS에서 NMEA 문장이 오지 않으면(배선 끊김, 전원) 줄 끝에 `NoLink`가 붙습니다(예: `  GPS Sat  8 NoLink`). 이때 날짜·시각·좌표는 마지막으로 받은 값이고, 위치·시각 출처로는 쓰지 않습니다(5번째 줄이 `LAST`/`MAN`/`---`로 바뀜. Location의 `Copy GPS fix`도 `(none)`).
 - GPS 화면 5번째 줄은 지금 쓰는 위치 출처(`GPS`/`LAST`/`MAN`/`---`)와 시각 출처(`GPS`/`MAN`/`PHN`/`---`)입니다(DES-LOC-01).
-- RawAcc/Gyro, Mag/Temp는 보정 전 원시값입니다. **Calib.Acc/Gyro**는 같은 배치로 보정을 적용한 값(자이로 바이어스를 빼고, 가속도는 `(a − 바이어스) / 배율`)을 보여 줍니다. 자세 추정에 들어가는 값이 이것입니다.
+- Mag/Temp의 `|M|`은 지자기 보정(4Calibration → Mag)을 적용한 자기장 세기입니다. 보정이 맞으면 경통을 어느 쪽으로 돌려도 거의 같습니다(한국 약 50 µT).
+- RawAcc/Gyro, Mag/Temp의 Mx~Temp는 보정 전 원시값입니다. **Calib.Acc/Gyro**는 같은 배치로 보정을 적용한 값(자이로 바이어스를 빼고, 가속도는 `(a − 바이어스) / 배율`)을 보여 줍니다. 자세 추정에 들어가는 값이 이것입니다.
 
 ```
 *IMU Calib               *Att.Estimator           *Health
@@ -232,9 +233,10 @@ bWz  XXXX.XXXXX dps      W +0.50 -0.25+12.00      EST  XXXXXX AST XXXXX
 *4Calibration
 >Gyro Bias
  Accel 6-pos
+ Mag
  Back
 ```
-두 보정 모두 화면에 있는 동안 모터를 멈추고, 결과를 보여 준 뒤 `Apply`를 골라야 적용·저장합니다. 나가거나 `Discard`를 고르면 이전 값이 남습니다.
+세 보정 모두 화면에 있는 동안 모터를 멈추고, 결과를 보여 준 뒤 `Apply`를 골라야 적용·저장합니다. 나가거나 `Discard`를 고르면 이전 값이 남습니다.
 
 **Gyro Bias** (DES-CAL-03): 1초 안정 대기 뒤 30초(300개) 동안 축별 평균과 표준편차를 잽니다.
 ```
@@ -260,6 +262,22 @@ Turn to Ax +9.8, hold    s1.0100 0.9900 1.0200    ← 배율 X Y Z
 ```
 - 결과 화면은 축마다 **왼쪽에 새로 잰 바이어스, 오른쪽에 지금 쓰는 값**을 보여 주므로 `Apply` 전에 비교할 수 있습니다(자이로도 같음). 값이 커서 8자를 넘으면 소수 자릿수를 줄입니다.
 - 자이로 보정 화면과 같은 배치입니다: 2번째 줄 상태, 3~5번째 줄 축별 값, 6번째 줄 보조 정보, 7번째 줄 선택.
+
+**Mag** (DES-MAG-01): 지자기 hard iron 오프셋을 구 맞춤(4개: 오프셋 3, 자기장 크기)으로 구합니다. 경통(또는 센서)을 모든 방향으로 천천히 돌리고 `Done`을 누릅니다.
+```
+*Mag Calib               *Mag Calib
+Turn all ways   23 s     Apply?  new      old
+Mx  +23.4 span 88.0      Ox +12.0000 +0.00000     ← 오프셋(µT) 새 값, 쓰던 값
+My  -41.2 span 21.5<     Oy -30.0000 +0.00000
+Mz   +5.0 span 90.1      Oz +5.00000 +0.00000
+n  230                   R  45.0 uT rms  0.8      ← 자기장 크기, 맞춤 잔차
+>Done   Cancel           >Apply   Discard
+```
+- 매 프레임(10 Hz) 원시값을 더해 가며 4×4 정규방정식만 누적합니다(샘플을 저장하지 않음). `span`은 축별 최댓값 − 최솟값이고, 30 µT보다 작으면 끝에 `<`가 붙습니다.
+- 10초(100개)를 넘고 세 축 모두 30 µT 넘게 돌렸으면 6번째 줄에 `ready, Done`이 나옵니다. 그 전에 `Done`을 누르면 `Keep turning` 또는 `Turn more`를 보여 주고 계속 잽니다.
+- 실패: 맞춤이 안 됨(한 평면으로만 돌림, `Bad fit`), 자기장 크기가 15~100 µT 밖(`Field odd`), 잔차가 크기의 15% 넘음(`Noisy fit`). `Retry` / `Quit`.
+- `Apply`는 오프셋을 저장하고 축 배율은 1로 되돌립니다(구 맞춤은 배율을 구하지 않음). 이후 모든 지자기 값은 `(m − 오프셋)`입니다.
+- 제안 순서: 경통에 달기 전에 센서를 손에 들고 크게 돌려 한 번, 단 뒤 RA·Dec 두 축을 끝까지 돌려 다시 한 번(가대·경통의 철이 만드는 오프셋).
 - 단계 안내는 칩에 인쇄된 화살표가 아니라 **화면 값 기준**입니다(`Ax +9.8`, `Ax -9.8`, `Ay +9.8` …). 경통 좌표의 X축은 칩 X축과 부호가 반대라서, `Ax +9.8` 단계는 칩의 X 화살표가 아래를 향합니다.
 - 6번째 줄은 `Turn to Ax +9.8, hold` → `Hold still...` → `Measuring 3/5 s`로 바뀝니다. 충격이 나거나 자세가 흐트러지면 **그 단계만** 다시 하고 `Moved! Redo Ax +9.8`을 보여 줍니다.
 - 배율이 0.9~1.1, |바이어스|가 1 m/s² 안이 아니면 `Bad result. Retry`와 `Retry`/`Quit`입니다.
@@ -344,8 +362,8 @@ OLED를 끕니다(SSD1306 display off). 폰 원격 UI에는 상태바만 남은 
 |---|---|---|
 | 방위(dAZ), 지향 방법 A | DES-PA-02, DES-PNT-01, 03: 지자기 방위 | 지자기(DES-MAG) 전이라 `--- no mag`. 지향은 늘 방법 B(중력), 정렬 확인 전에는 `?` |
 | 정렬 OK | DES-PA-04: 고도와 방위 | 고도만 |
-| Calibration | Gyro, Accel, Mag | Mag 없음(DES-MAG-01) |
-| Mag/Temp | DES-MAG-03: 방위 HEAD | 온도 표시 |
+| Calibration | Gyro, Accel, Mag | Mag는 구 맞춤 hard iron만(soft iron 없음) |
+| Mag/Temp | DES-MAG-03: 방위 HEAD | 온도와 보정된 `|M|` 표시, 방위 없음 |
 | Att.Estimator | DES-ATT-03: Yaw | Roll/Pitch만(CF·EKF 비교) |
 | Settings | DES-CFG-05: 자편각 | 자편각 없음(DES-MAG-02) |
 | 숫자 서식 | `%9.4f` | 대부분 `%10.5f` |

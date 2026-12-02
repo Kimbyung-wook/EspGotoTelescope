@@ -16,7 +16,7 @@ static const char* const STATUS_LABELS[SimpleGoToUi::STATUS_ITEMS] = {
 };
 
 static const char* const CALIB_LABELS[SimpleGoToUi::CALIB_ITEMS] = {
-  "Gyro Bias", "Accel 6-pos", "Back",
+  "Gyro Bias", "Accel 6-pos", "Mag", "Back",
 };
 
 SimpleGoToUi::SimpleGoToUi()
@@ -32,7 +32,7 @@ SimpleGoToUi::SimpleGoToUi()
     i2c_scan_(STATUS_LABELS[7]),
     status_targets_{&gps_, &acc_gyro_raw_, &acc_gyro_corr_, &mag_temp_, &imu_calib_status_, &att_est_, &health_, &i2c_scan_, nullptr},
     status_(MAIN_LABELS[2], STATUS_LABELS, status_targets_, STATUS_ITEMS),
-    calib_targets_{&gyro_calib_, &accel_calib_, nullptr},
+    calib_targets_{&gyro_calib_, &accel_calib_, &mag_calib_, nullptr},
     calib_(MAIN_LABELS[3], CALIB_LABELS, calib_targets_, CALIB_ITEMS),
     settings_(MAIN_LABELS[4]),
     ra_speed_(MAIN_LABELS[5]),

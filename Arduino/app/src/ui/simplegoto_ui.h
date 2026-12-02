@@ -15,7 +15,7 @@ class SimpleGoToUi {
 public:
   static const int MAIN_ITEMS = 7;
   static const int STATUS_ITEMS = 9;     // 8 screens + Back
-  static const int CALIB_ITEMS = 3;      // Gyro, Accel, Back
+  static const int CALIB_ITEMS = 4;      // Gyro, Accel, Mag, Back
 
   SimpleGoToUi();
   void step(int rotate_delta, bool click, UiContext& ctx, Frame& f);
@@ -41,6 +41,7 @@ private:
   // Calibration
   GyroCalibScreen      gyro_calib_;
   AccelCalibScreen     accel_calib_;
+  MagCalibScreen       mag_calib_;
   Screen* calib_targets_[CALIB_ITEMS];
   MenuScreen           calib_;
   // Settings, RA Speed, Sleep

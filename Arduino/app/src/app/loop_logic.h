@@ -17,8 +17,10 @@ namespace app {
 // Calibration applied to the raw IMU sample (DES-ATT-01): gyro bias, accelerometer
 // bias and scale; tilt from gravity uses the corrected accelerometer.
 inline void correctImu(Telemetry& t, const UiState& st) {
-  t.imu.corr = cal::withAccelCalibration(withoutGyroBias(t.imu.raw, st.cfg.gyro_bias),
-                                         st.cfg.accel_bias, st.cfg.accel_scale);
+  t.imu.corr = cal::withMagCalibration(
+      cal::withAccelCalibration(withoutGyroBias(t.imu.raw, st.cfg.gyro_bias),
+                                st.cfg.accel_bias, st.cfg.accel_scale),
+      st.cfg.mag_offset, st.cfg.mag_scale);
   t.imu.roll_acc_deg = rollFromAccelDeg(t.imu.corr);
   t.imu.pitch_acc_deg = pitchFromAccelDeg(t.imu.corr);
 }

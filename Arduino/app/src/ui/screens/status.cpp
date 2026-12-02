@@ -1,4 +1,5 @@
 #include "status.h"
+#include <math.h>
 #include "../../gps/gps_link.h"
 #include "../../location/location.h"
 
@@ -33,7 +34,11 @@ void MagTempScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   f.set(3, "My   %10.5f uT", d.my);
   f.set(4, "Mz   %10.5f uT", d.mz);
   f.set(5, "Temp %10.5f 'c ", d.temperature);
-  f.blank(6);
+  // calibrated field strength: stays the same while the tube turns when the
+  // hard iron offset is right (4Calibration > Mag)
+  const ImuData& c = ctx.tel.imu.corr;
+  f.set(6, "|M|  %10.5f uT", sqrt(c.mx * c.mx + c.my * c.my + c.mz * c.mz));
+  f.blank(7);
 }
 
 void ImuCalibStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {

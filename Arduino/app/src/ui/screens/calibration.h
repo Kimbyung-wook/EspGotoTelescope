@@ -57,4 +57,16 @@ protected:
   void apply(config::Settings& cfg) const override;
 };
 
+// Magnetometer hard iron, sphere fit (DES-MAG-01): turn every way, then Done
+class MagCalibScreen : public CalibScreen<cal::MagCalibration> {
+public:
+  void onEnter(UiContext& ctx) override { CalibScreen::onEnter(ctx); refused_ = false; }
+  void onClick(ScreenManager& mgr, UiContext& ctx) override;
+  void render(Frame& f, const UiContext& ctx, char blink) override;
+protected:
+  void apply(config::Settings& cfg) const override;
+private:
+  bool refused_ = false;                       // Done clicked before enough turning
+};
+
 #endif // _UI_SCREENS_CALIBRATION_H_

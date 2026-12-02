@@ -138,7 +138,7 @@ static const int TO_BACK[SimpleGoToUi::MAIN_ITEMS] = {
   5,   // Target menu : starts on Mercury, Quit is item 6
   1,   // Polar Align : Confirm, Back
   8,   // Status : 8 screens, Back
-  2,   // Calibration : Gyro, Accel, Back
+  3,   // Calibration : Gyro, Accel, Mag, Back
   8,   // Settings : 9 items
   2,   // RA Speed : RRcmd, RRate, Quit
   0,   // Sleep : click wakes
@@ -364,7 +364,8 @@ TEST(ui_accel_calibration_first_step_and_cancel) {
   u.open(3);
   CHECK_STR(u.f.lines[2] + 1, "Gyro Bias");
   CHECK_STR(u.f.lines[3], " Accel 6-pos");
-  CHECK_STR(u.f.lines[4], " Back");
+  CHECK_STR(u.f.lines[4], " Mag");
+  CHECK_STR(u.f.lines[5], " Back");
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Accel Calib");
   CHECK_STR(u.f.lines[2], "Step 1/6 Ax +9.8");
@@ -379,6 +380,39 @@ TEST(ui_accel_calibration_first_step_and_cancel) {
   CHECK(u.ui.manager().depth() == 2);
   CHECK(u.cursorAt(3) != ' ' && u.has(3, "Accel 6-pos"));   // back on the item
   CHECK(u.ctx.state.cfg.accel_scale[0] == 1.0f);
+}
+
+// Mag (DES-MAG-01): turn every way, Done, Apply
+TEST(ui_mag_calibration_sphere_fit_apply) {
+  UiFixture u;
+  u.ctx.state.cfg.mag_scale[1] = 0.9f;           // an older per-axis scale goes back to 1
+  u.open(3); u.step(2); u.click();
+  CHECK_STR(u.f.lines[1], "*Mag Calib");
+  CHECK(u.ctx.state.motor_inhibit);
+  u.click();                                     // Done too early: keeps measuring
+  CHECK(u.ui.manager().depth() == 3);
+  CHECK_STR(u.f.lines[6], "Keep turning (10s)");
+  // a 45 uT field turned every way, hard iron (12, -30, 5)
+  const float c[3] = {12.0f, -30.0f, 5.0f};
+  for (int k = 0; k < 200; k++) {
+    const double th = acos(1.0 - 2.0 * (k + 0.5) / 200.0), ph = k * 2.399963;   // spiral
+    u.ctx.tel.imu.raw.mx = c[0] + 45.0f * (float)(sin(th) * cos(ph));
+    u.ctx.tel.imu.raw.my = c[1] + 45.0f * (float)(sin(th) * sin(ph));
+    u.ctx.tel.imu.raw.mz = c[2] + 45.0f * (float)cos(th);
+    u.step();
+  }
+  for (int r = 3; r <= 5; r++) CHECK(u.has(r, "span 8") && !u.has(r, "<"));   // ~90 uT each axis
+  CHECK(u.has(6, "ready, Done"));
+  u.click();                                     // Done
+  CHECK_STR(u.f.lines[2], "Apply?  new      old");
+  CHECK(u.has(6, "R  45.0 uT rms  0.0"));
+  u.click();                                     // Apply
+  CHECK(u.ui.manager().depth() == 2);
+  CHECK_NEAR(u.ctx.state.cfg.mag_offset[0], 12.0, 0.05);
+  CHECK_NEAR(u.ctx.state.cfg.mag_offset[1], -30.0, 0.05);
+  CHECK_NEAR(u.ctx.state.cfg.mag_offset[2], 5.0, 0.05);
+  CHECK(u.ctx.state.cfg.mag_scale[1] == 1.0f);
+  CHECK(u.ctx.state.settings_save_request);
 }
 
 TEST(ui_accel_calibration_result_in_gyro_layout) {
@@ -770,7 +804,7 @@ TEST(ui_lines_never_overflow) {
   static const int SUBS[SimpleGoToUi::MAIN_ITEMS][9] = {
     {1, -1},                          // Target menu : Mercury
     {-1}, {0, 1, 2, 3, 4, 5, 6, 7, -1},  // Polar Align ; Status screens
-    {0, 1, -1},                       // Calibration : Gyro, Accel
+    {0, 1, 2, -1},                    // Calibration : Gyro, Accel, Mag
     {1, 2, -1},                       // Settings : Location, Time
     {-1}, {-1},
   };

@@ -144,4 +144,103 @@ void AccelCalibration::update(unsigned long now_ms, const ImuData& raw) {
   }
 }
 
+/************************************/
+// Magnetometer sphere fit (DES-MAG-01)
+/************************************/
+void MagCalibration::reset() {
+  n_ = 0;
+  for (int r = 0; r < 4; r++) { atb_[r] = 0.0; for (int c = 0; c < 4; c++) ata_[r][c] = 0.0; }
+  sum_bb_ = 0.0;
+  for (int i = 0; i < 3; i++) { min_[i] = max_[i] = 0.0f; offset_[i] = 0.0f; }
+  field_ = rms_ = 0.0f;
+  fail_ = FAIL_NONE;
+}
+
+void MagCalibration::start(unsigned long now_ms) {
+  reset();
+  start_ms_ = last_ms_ = now_ms;
+  state_ = MEASURE;
+}
+
+void MagCalibration::update(unsigned long now_ms, const ImuData& raw) {
+  if (state_ != MEASURE) return;
+  last_ms_ = now_ms;
+  const float m[3] = {raw.mx, raw.my, raw.mz};
+  if (m[0] == 0.0f && m[1] == 0.0f && m[2] == 0.0f) return;   // no reading
+  const double row[4] = {2.0 * m[0], 2.0 * m[1], 2.0 * m[2], 1.0};
+  const double b = (double)m[0] * m[0] + (double)m[1] * m[1] + (double)m[2] * m[2];
+  for (int r = 0; r < 4; r++) {
+    atb_[r] += row[r] * b;
+    for (int c = 0; c < 4; c++) ata_[r][c] += row[r] * row[c];
+  }
+  sum_bb_ += b * b;
+  for (int i = 0; i < 3; i++) {
+    if (n_ == 0 || m[i] < min_[i]) min_[i] = m[i];
+    if (n_ == 0 || m[i] > max_[i]) max_[i] = m[i];
+  }
+  n_++;
+}
+
+bool MagCalibration::enough() const {
+  return n_ >= MIN_SAMPLES && spanOk(0) && spanOk(1) && spanOk(2);
+}
+
+bool MagCalibration::solve(float offset[3], float& field, float& rms) const {
+  if (n_ < 4) return false;
+  // Gaussian elimination with partial pivoting on [ATA | ATb]
+  double a[4][5];
+  double scale = 0.0;
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) { a[r][c] = ata_[r][c]; if (fabs(a[r][c]) > scale) scale = fabs(a[r][c]); }
+    a[r][4] = atb_[r];
+  }
+  for (int k = 0; k < 4; k++) {
+    int p = k;
+    for (int r = k + 1; r < 4; r++) if (fabs(a[r][k]) > fabs(a[p][k])) p = r;
+    if (fabs(a[p][k]) <= scale * 1e-9) return false;     // singular: not turned enough
+    if (p != k) for (int c = 0; c < 5; c++) { const double t = a[k][c]; a[k][c] = a[p][c]; a[p][c] = t; }
+    for (int r = k + 1; r < 4; r++) {
+      const double f = a[r][k] / a[k][k];
+      for (int c = k; c < 5; c++) a[r][c] -= f * a[k][c];
+    }
+  }
+  double x[4];
+  for (int k = 3; k >= 0; k--) {
+    double v = a[k][4];
+    for (int c = k + 1; c < 4; c++) v -= a[k][c] * x[c];
+    x[k] = v / a[k][k];
+  }
+  const double r2 = x[3] + x[0] * x[0] + x[1] * x[1] + x[2] * x[2];
+  if (!(r2 > 0.0)) return false;
+  // Algebraic residual e = |m|^2 - 2 c.m - k ~ 2 R (|m - c| - R):
+  // sum e^2 = b.b - 2 x.ATb + x.ATA.x
+  double sse = sum_bb_;
+  for (int r = 0; r < 4; r++) {
+    sse -= 2.0 * x[r] * atb_[r];
+    for (int c = 0; c < 4; c++) sse += x[r] * ata_[r][c] * x[c];
+  }
+  if (sse < 0.0) sse = 0.0;
+  const double R = sqrt(r2);
+  for (int i = 0; i < 3; i++) offset[i] = (float)x[i];
+  field = (float)R;
+  rms = (float)(sqrt(sse / (double)n_) / (2.0 * R));
+  return true;
+}
+
+bool MagCalibration::finish() {
+  if (state_ != MEASURE || !enough()) return false;
+  float o[3], f, r;
+  if (!solve(o, f, r)) { fail_ = FAIL_FIT; state_ = FAILED; return true; }
+  for (int i = 0; i < 3; i++) offset_[i] = o[i];
+  field_ = f;
+  rms_ = r;
+  bool off_ok = true;
+  for (int i = 0; i < 3; i++) if (fabs(o[i]) > OFFSET_MAX_UT) off_ok = false;
+  if (!off_ok)                                          fail_ = FAIL_FIT;
+  else if (f < FIELD_MIN_UT || f > FIELD_MAX_UT)        fail_ = FAIL_FIELD;
+  else if (r > RMS_MAX * f)                             fail_ = FAIL_RMS;
+  state_ = fail_ == FAIL_NONE ? RESULT : FAILED;
+  return true;
+}
+
 } // namespace cal

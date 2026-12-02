@@ -4,10 +4,10 @@
 
 ```cpp
 #define SIMPLEGOTO_NAME    "SimpleGoTo"
-#define SIMPLEGOTO_VERSION "0.5.0"
+#define SIMPLEGOTO_VERSION "0.6.0"
 ```
 
-- 부팅 화면 첫 줄(`SimpleGoTo v0.5.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
+- 부팅 화면 첫 줄(`SimpleGoTo v0.6.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
 - PC 데모(`tools/ui_simulator/gui/web_bridge.py`)도 같은 파일을 읽어 보냅니다.
 
 ## 번호 규칙
@@ -20,6 +20,11 @@
 - 버전을 올리는 커밋은 메시지에 새 버전을 적습니다.
 
 ## 기록
+
+### 0.6.0 (2026-12-02)
+- 지자기 보정(4Calibration → Mag): 구 맞춤(오프셋 3 + 자기장 크기)으로 hard iron 오프셋을 구함. 돌리는 동안 정규방정식만 누적, 세 축 30 µT 넘게 돌려야 `Done`, 결과 화면에 새 값·쓰던 값과 R, rms. Apply는 축 배율을 1로.
+- 지자기 보정값을 모든 지자기 값에 적용(`(m − 오프셋) / 배율`). 3Status → Mag/Temp에 보정된 `|M|`.
+- 결정: 지자기는 ICM20948 내부 I2C 마스터로 읽고, yaw만 추정(EKF). 닫힌 루프 추적은 하지 않음.
 
 ### 0.5.0 (2026-12-02)
 - 자세 추정에 확장 칼만 필터(EKF) 추가: roll, pitch, 남은 자이로 바이어스 3. 잡음은 보정에서 잰 sd. 5Settings `Att filter`(CF/EKF)로 고르고, 3Status → Att.Estimator에서 CF·EKF·Acc·EKF sd를 나란히 봄([ATTITUDE_EKF.md](ATTITUDE_EKF.md)).

@@ -257,7 +257,7 @@ void test_imu_screens() {
   s.rotate(1);
   s.click();
   EXPECT_SCREEN(s, {"*Mag/Temp", "Mx      0.00000 uT", "My    -30.00000 uT",
-                    "Mz    -40.00000 uT", "Temp   25.50000 'c ", " ", " "});
+                    "Mz    -40.00000 uT", "Temp   25.50000 'c ", "|M|    50.00000 uT", " "});
   s.click();
   s.rotate(2);
   s.click();
@@ -307,7 +307,7 @@ void test_gyro_bias_calibration() {
   s.click();                 // Apply
   EXPECT_LINE(s, 2, "?Gyro Bias");   // back on the item we came from
   CHECK(s.motor().pwm == 40);
-  s.rotate(2);
+  s.rotate(3);
   s.click();                 // Back
   openMain(s, 2);
   s.rotate(4);
@@ -368,7 +368,7 @@ void test_att_estimator_uses_gyro_bias() {
   s.tick(320);
   EXPECT_LINE(s, 2, "Apply?  new      old");
   s.click();
-  s.rotate(2); s.click();    // Back
+  s.rotate(3); s.click();    // Back
   openAttEst(s);
   EXPECT_LINE(s, 1, "*Att.Estimator");
   EXPECT_LINE(s, 7, "W +0.00 +0.00 +0.00");

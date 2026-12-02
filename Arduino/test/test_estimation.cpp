@@ -414,3 +414,68 @@ TEST(still_switch_is_continuous) {
   CHECK_NEAR(cf.pitchDeg(), c0, 0.01);
   CHECK_NEAR(e.pitchDeg(), e0, 0.01);
 }
+
+// Sphere fit (DES-MAG-01): offset and field from points on a sphere, noise in the rms
+TEST(mag_sphere_fit_offset_and_field) {
+  MagCalibration m;
+  m.start(0);
+  ImuData d;
+  unsigned seed = 1;
+  for (int k = 0; k < 300; k++) {
+    const double th = acos(1.0 - 2.0 * (k + 0.5) / 300.0), ph = k * 2.399963;
+    seed = seed * 1103515245u + 12345u;
+    const double n = ((seed >> 16) % 1000 / 1000.0 - 0.5) * 2.0;   // +-1 uT
+    d.mx = (float)(-20.0 + (50.0 + n) * sin(th) * cos(ph));
+    d.my = (float)(40.0 + (50.0 + n) * sin(th) * sin(ph));
+    d.mz = (float)(-8.0 + (50.0 + n) * cos(th));
+    m.update(k * 100, d);
+  }
+  CHECK(m.enough());
+  CHECK(m.finish());
+  CHECK(m.state() == MagCalibration::RESULT);
+  CHECK_NEAR(m.offset(0), -20.0, 0.2);
+  CHECK_NEAR(m.offset(1), 40.0, 0.2);
+  CHECK_NEAR(m.offset(2), -8.0, 0.2);
+  CHECK_NEAR(m.field(), 50.0, 0.2);
+  CHECK(m.rms() > 0.2f && m.rms() < 1.0f);       // ~0.58 for uniform +-1
+}
+
+// Turned about one axis only: the points lie on a circle, the fit is refused
+TEST(mag_sphere_fit_needs_turning_on_every_axis) {
+  MagCalibration m;
+  m.start(0);
+  ImuData d;
+  for (int k = 0; k < 200; k++) {
+    d.mx = (float)(50.0 * cos(k * 0.1));
+    d.my = (float)(50.0 * sin(k * 0.1));
+    d.mz = 10.0f;
+    m.update(k * 100, d);
+  }
+  CHECK(!m.spanOk(2));
+  CHECK(!m.finish());                            // keeps measuring
+  CHECK(m.state() == MagCalibration::MEASURE);
+  // a field outside the Earth's range fails
+  MagCalibration big;
+  big.start(0);
+  for (int k = 0; k < 300; k++) {
+    const double th = acos(1.0 - 2.0 * (k + 0.5) / 300.0), ph = k * 2.399963;
+    d.mx = (float)(300.0 * sin(th) * cos(ph));
+    d.my = (float)(300.0 * sin(th) * sin(ph));
+    d.mz = (float)(300.0 * cos(th));
+    big.update(k * 100, d);
+  }
+  CHECK(big.finish());
+  CHECK(big.state() == MagCalibration::FAILED && big.fail() == MagCalibration::FAIL_FIELD);
+}
+
+// Calibration applied to the magnetometer in the main loop
+TEST(mag_calibration_applied_in_correct_imu) {
+  Telemetry t;
+  UiState st;
+  t.imu.raw.mx = 30.0f; t.imu.raw.my = -10.0f; t.imu.raw.mz = 4.0f;
+  st.cfg.mag_offset[0] = 10.0f; st.cfg.mag_scale[2] = 2.0f;
+  app::correctImu(t, st);
+  CHECK_NEAR(t.imu.corr.mx, 20.0, 1e-6);
+  CHECK_NEAR(t.imu.corr.my, -10.0, 1e-6);
+  CHECK_NEAR(t.imu.corr.mz, 2.0, 1e-6);
+}

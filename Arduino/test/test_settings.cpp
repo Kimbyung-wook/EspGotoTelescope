@@ -26,6 +26,7 @@ Settings sample() {
   s.att_filter = ATT_FILTER_EKF;
   s.gyro_sd[0] = 0.012f; s.gyro_sd[2] = 0.03f;
   s.accel_sd[1] = 0.008f;
+  s.bar_clock_local = 1;
   return s;
 }
 
@@ -54,6 +55,7 @@ TEST(settings_round_trip) {
   CHECK(back.track_target == 4);
   CHECK(back.att_filter == ATT_FILTER_EKF);
   CHECK(back.gyro_sd[2] == 0.03f && back.accel_sd[1] == 0.008f);
+  CHECK(back.bar_clock_local == 1);
 }
 
 TEST(settings_blank_flash_gives_defaults) {
@@ -83,10 +85,10 @@ TEST(settings_corruption_is_detected) {
 
 TEST(settings_older_shorter_payload_keeps_new_fields_default) {
   // An image whose payload ends before guide_tolerance_deg (f32 + manual_set u8,
-  // then att_filter u8 + gyro_sd / accel_sd 6 x f32 at the end)
+  // then att_filter u8 + gyro_sd / accel_sd 6 x f32 + bar_clock_local u8 at the end)
   uint8_t img[STORE_SIZE];
   const size_t n = encode(sample(), img, sizeof(img));
-  const uint16_t short_size = (uint16_t)(n - HEADER_SIZE - 5 - 25);
+  const uint16_t short_size = (uint16_t)(n - HEADER_SIZE - 5 - 26);
   img[6] = (uint8_t)short_size; img[7] = (uint8_t)(short_size >> 8);
   const uint32_t crc = crc32(img + HEADER_SIZE, short_size);
   for (int i = 0; i < 4; i++) img[8 + i] = (uint8_t)(crc >> (8 * i));
@@ -96,6 +98,7 @@ TEST(settings_older_shorter_payload_keeps_new_fields_default) {
   CHECK(s.guide_tolerance_deg == defaults().guide_tolerance_deg);
   CHECK(s.att_filter == ATT_FILTER_CF);               // added later: default
   CHECK(s.gyro_sd[0] == 0.0f && s.accel_sd[1] == 0.0f);
+  CHECK(s.bar_clock_local == 0);                      // UTC
 }
 
 TEST(settings_out_of_range_values_fall_back) {
@@ -106,7 +109,9 @@ TEST(settings_out_of_range_values_fall_back) {
   s.location_mode = 7;
   s.att_filter = 9;
   s.gyro_sd[1] = -1.0f;
-  CHECK(sanitize(s) == 6);
+  s.bar_clock_local = 5;
+  CHECK(sanitize(s) == 7);
+  CHECK(s.bar_clock_local == 0);
   CHECK(s.att_filter == ATT_FILTER_CF);
   CHECK(s.gyro_sd[1] == 0.0f);
   CHECK(s.accel_scale[0] == 1.0f);
@@ -181,7 +186,7 @@ TEST(settings_bad_flag_byte_reads_as_false) {
   s.manual_set = true;
   uint8_t img[STORE_SIZE];
   const size_t n = encode(s, img, sizeof(img));
-  const size_t at = n - 1 - 25;                       // manual_set, before att_filter + 6 floats
+  const size_t at = n - 1 - 26;                       // manual_set, before att_filter + 6 floats + bar_clock_local
   CHECK(img[at] == 1);
   img[at] = 2;
   const uint32_t crc = crc32(img + HEADER_SIZE, n - HEADER_SIZE);

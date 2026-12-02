@@ -29,6 +29,7 @@ void Core::step(const FrameInput& in, Frame& frame) {
   t.power = in.power;
   t.remote = in.remote;
   t.health = in.health;
+  t.i2c = in.i2c;
   if (micros_) {
     t.health.est_us = est_us_;
     t.health.astro_us = astro_us_;

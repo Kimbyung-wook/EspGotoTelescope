@@ -3,6 +3,7 @@
 #define _APP_STATE_H_
 #include "../gps/gps_data.h"
 #include "../sensors/imu_data.h"
+#include "../sensors/i2c_devices.h"
 #include "../config/settings.h"
 
 // App-wide state shared by the main loop, the UI, the astro glue and the settings:
@@ -39,7 +40,15 @@ struct SkyBody {
 struct ScopeState {
   bool   valid = false;
   double ra_deg = 0.0, dec_deg = 0.0;
+  double ha_deg = 0.0;                      // hour angle of ra_deg (sync applied)
   double tube_alt_deg = 0.0;                // optical axis above the horizon (gravity only)
+  // Gravity alone gives two mirror answers (astro::poseCandidatesFromUp), mount HA/Dec
+  // before the sync offset; Sync on the Target screen picks one of them
+  bool   cand_valid = false;
+  double cand_ha_deg[2] = {0.0, 0.0}, cand_dec_deg[2] = {0.0, 0.0};
+  // Continuity: the answer shown last picks the next one (forgotten without position/time)
+  bool   have_last = false;
+  unsigned sync_seen = 0;                   // UiState::sync_count already applied
   // Polar alignment (DES-PA-03): hour angle of Polaris
   bool   polaris_valid = false;
   double polaris_ha_deg = 0.0;
@@ -92,6 +101,7 @@ struct Telemetry {
   int settings_status = SETTINGS_DEFAULT;
 
   HealthState   health;
+  I2cScanResult i2c;                        // 3Status > I2C Scan (board scans while it is open)
 };
 
 /************************************/
@@ -106,6 +116,12 @@ struct UiState {
   float ra_speed_cmd = 0.0f;                // RA motor speed command
   bool  tracking = false;                   // RA motor turns at the tracking rate
   bool  polar_aligned = false;              // confirmed on Polar Align
+  // Sync (Target screen): tube put on the target by hand, the difference is kept as a
+  // mount HA/Dec offset until power off. sync_count tells the pointing to take the
+  // mirror answer nearest the target once.
+  bool  synced = false;
+  float sync_dha_deg = 0.0f, sync_ddec_deg = 0.0f;
+  unsigned sync_count = 0;
   // Manual clock (DES-LOC-04): jd at the moment it was set
   bool   manual_clock_valid = false;
   double manual_clock_jd = 0.0;
@@ -116,6 +132,7 @@ struct UiState {
   unsigned long phone_clock_ms = 0;
 
   // Set again every frame by the screen on top (ScreenManager clears them):
+  bool  i2c_scan_open = false;              // I2C Scan on top: the main loop scans (set in tick)
   bool  motor_inhibit = false;              // motor stop (DES-SYS-02), tracking state is kept
   bool  display_off = false;                // Sleep screen
 

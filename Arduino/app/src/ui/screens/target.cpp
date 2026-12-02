@@ -1,5 +1,6 @@
 #include "target.h"
 #include "../../app/tracking.h"
+#include "../../app/sky.h"
 #include "../../astro/astro.h"
 
 void TargetMenuScreen::onEnter(UiContext& ctx) {
@@ -49,6 +50,7 @@ void TargetScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
     case RATE:   st.cfg.track_mode = st.cfg.track_mode == UiState::TRACK_LUNAR ? UiState::TRACK_SIDEREAL
                                                                         : UiState::TRACK_LUNAR; break;
     case OFFSET: editing_ = true; break;
+    case SYNC:   app::syncToTarget(ctx.tel, st); break;   // the tube is on the target now
     default:     mgr.pop(); break;
   }
 }
@@ -113,6 +115,11 @@ void TargetScreen::render(Frame& f, const UiContext& ctx, char blink) {
         break;
       case INFO_LINES + OFFSET:
         f.set(line, "%cOffset %+8.1f PWM", editing_ ? blink : cursor_.mark(OFFSET, blink), st.cfg.track_offset);
+        break;
+      case INFO_LINES + SYNC:   // mount HA/Dec offset kept until power off
+        if (st.synced)  f.set(line, "%cSync %+6.2f %+6.2f", cursor_.mark(SYNC, blink), st.sync_dha_deg, st.sync_ddec_deg);
+        else if (guide) f.set(line, "%cSync to target", cursor_.mark(SYNC, blink));
+        else            f.set(line, "%cSync          ---", cursor_.mark(SYNC, blink));
         break;
       default:
         f.set(line, "%cBack%s", cursor_.mark(BACK, blink),

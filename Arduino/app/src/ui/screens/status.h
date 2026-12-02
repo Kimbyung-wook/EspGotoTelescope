@@ -46,6 +46,20 @@ public:
   void render(Frame& f, const UiContext& ctx, char blink) override;
 };
 
+// I2C devices that answered (the main loop scans while this is on top):
+// address on the left, the known part on the right, dial scrolls
+class I2cScanScreen : public InfoScreen {
+public:
+  using InfoScreen::InfoScreen;
+  void onEnter(UiContext& /*ctx*/) override { top_ = 0; }
+  void onRotate(int delta, UiContext& ctx) override;
+  void tick(UiContext& ctx) override { ctx.state.i2c_scan_open = true; }
+  void render(Frame& f, const UiContext& ctx, char blink) override;
+  static const int ROWS = 6;          // lines 2..7
+private:
+  int top_ = 0;
+};
+
 class HealthScreen : public InfoScreen {
 public:
   using InfoScreen::InfoScreen;

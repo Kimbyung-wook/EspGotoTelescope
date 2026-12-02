@@ -16,6 +16,7 @@
 #include "src/input/rotary.h"
 #include "src/sensors/imu.h"
 #include "src/sensors/battery.h"
+#include "src/sensors/i2c_scan.h"
 #include "src/motor/ra_motor.h"
 #include "src/app/core.h"
 #include "src/app/boot_text.h"
@@ -32,6 +33,9 @@ RaMotor ra_motor(MOTOR_PWM, MOTOR_IN1, MOTOR_IN2);
 Rotary  rotary(BUTTON_S1, BUTTON_S2, BUTTON_KEY);
 BatteryMonitor battery(VBAT_FULL_SCALE_V, VBAT_FILTER_ALPHA);
 unsigned long  battery_read_ms = 0;
+// 3Status > I2C Scan: scan when it opens, then every I2C_SCAN_PERIOD_MS
+I2cScanResult  i2c_result;
+unsigned long  i2c_scan_ms = 0;
 
 /************************************/
 // Everything that is not hardware: estimation, location/time, astro, UI, settings
@@ -156,6 +160,7 @@ void readInputs(app::FrameInput& in) {
     battery_read_ms = in.now_ms;
   }
 #endif
+  in.i2c = i2c_result;
   in.power.valid = battery.valid();
   in.power.volts = battery.volts();
   // Phone time from the remote UI page (DES-LOC-05)
@@ -196,6 +201,14 @@ void loop() {
   // Save / Reset from the UI, then the outputs (tracking overrides the manual RRcmd;
   // calibration / Polar Align stop the motor)
   ra_motor.setSpeed(core.finish(settings_store));
+
+  // I2C Scan screen open: scan now (first frame) and every period; closed: forget
+  if (!core.i2cScanOpen()) {
+    i2c_result.valid = false;
+  } else if (!i2c_result.valid || millis() - i2c_scan_ms >= I2C_SCAN_PERIOD_MS) {
+    i2cScan(i2c_result);
+    i2c_scan_ms = millis();
+  }
 
   perform_main.stop();
 

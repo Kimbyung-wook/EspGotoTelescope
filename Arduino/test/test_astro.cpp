@@ -331,6 +331,68 @@ TEST(astro_pointing_picks_the_candidate_near_the_hint) {
   CHECK(!pointingFromUp(bad, lat, lst, 0.0, 0.0, q));
 }
 
+// Roll/pitch that give a mount pose (default IMU axes: x optical, y Dec)
+static void setPose(Telemetry& t, double h, double d) {
+  double up[3];
+  upInTubeFrame(h, d, t.obs.lat_deg, up);
+  // up_body = [-sin p, cos p sin r, cos p cos r] with x optical, y Dec, z = x cross y
+  t.imu.pitch_est_deg = (float)(-asin(up[0]) * util::kRadToDeg);
+  t.imu.roll_est_deg = (float)(atan2(up[1], up[2]) * util::kRadToDeg);
+}
+
+TEST(astro_scope_keeps_the_side_it_started_on) {
+  Telemetry t;
+  known(t, {2026, 11, 22, 12, 0, 0.0}, 37.5665, 126.9780);
+  // first frame: no target, the meridian side; tube 30 deg west, Dec 10
+  setPose(t, 30.0, 10.0);
+  CHECK(updateScopeTelemetry(t, 1, 2));
+  const double ha0 = t.scope.ha_deg;
+  CHECK(fabs(fabs(ha0) - 30.0) < 0.01);
+  // a target on the other side no longer flips the answer: continuity wins
+  t.target.valid = true; t.target.ha_deg = -ha0; t.target.dec_deg = 10.0;
+  for (double h = 30.0; h <= 60.0; h += 1.0) {   // slew further, one degree per frame
+    setPose(t, h, 10.0);
+    CHECK(updateScopeTelemetry(t, 1, 2));
+  }
+  CHECK(fabs(fabs(t.scope.ha_deg) - 60.0) < 0.01);
+  CHECK((t.scope.ha_deg > 0) == (ha0 > 0));
+  // position lost: forgotten; next answer from the target
+  t.obs.loc_source = loc::SRC_NONE;
+  CHECK(!updateScopeTelemetry(t, 1, 2));
+  CHECK(!t.scope.have_last);
+}
+
+TEST(astro_scope_sync_takes_the_target_side_and_offset) {
+  Telemetry t;
+  known(t, {2026, 11, 22, 12, 0, 0.0}, 37.5665, 126.9780);
+  setPose(t, -20.0, 25.0);                       // east of the meridian
+  t.target.valid = false;
+  ScopeSync none;
+  CHECK(updateScopeTelemetry(t, 1, 2, none));
+  // the target is really 1 deg further east and 0.5 deg north (IMU mounted a bit off)
+  t.target.valid = true; t.target.ha_deg = -21.0; t.target.dec_deg = 25.5;
+  UiState st;
+  CHECK(syncToTarget(t, st));
+  CHECK(st.synced && st.sync_count == 1);
+  CHECK_NEAR(st.sync_dha_deg, -1.0, 1e-3);
+  CHECK_NEAR(st.sync_ddec_deg, 0.5, 1e-3);
+  ScopeSync sync;
+  sync.dha_deg = st.sync_dha_deg; sync.ddec_deg = st.sync_ddec_deg; sync.count = st.sync_count;
+  CHECK(updateScopeTelemetry(t, 1, 2, sync));
+  CHECK_NEAR(t.scope.ha_deg, -21.0, 1e-3);
+  CHECK_NEAR(t.scope.dec_deg, 25.5, 1e-3);
+  const double lst = lstDeg(t.obs.jd_ut, t.obs.lon_deg);
+  CHECK_NEAR(wrap360(lst - t.scope.ra_deg + 360.0), wrap360(-21.0 + 360.0), 1e-3);
+  // the offset moves with the tube
+  setPose(t, -40.0, 5.0);
+  CHECK(updateScopeTelemetry(t, 1, 2, sync));
+  CHECK_NEAR(t.scope.ha_deg, -41.0, 1e-3);
+  CHECK_NEAR(t.scope.dec_deg, 5.5, 1e-3);
+  // no target or no tube answer: no sync
+  t.target.valid = false;
+  CHECK(!syncToTarget(t, st));
+}
+
 TEST(astro_scope_from_roll_pitch_level_tube_on_meridian) {
   // Default IMU axes (x optical, y Dec). Tube level, pointing south on the meridian:
   // the RA axis tilted by lat, so a level tube points at Dec = lat - 90.

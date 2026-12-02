@@ -217,6 +217,10 @@ void TimeScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
       set_ = true;
       break;
     }
+    case BAR_CLOCK:                            // status bar: UTC <-> local
+      ctx.state.cfg.bar_clock_local = ctx.state.cfg.bar_clock_local ? 0 : 1;
+      ctx.state.settings_save_request = true;
+      break;
     case BACK: mgr.pop(); break;
     default:   editing_ = true; set_ = false; break;
   }
@@ -249,6 +253,7 @@ void TimeScreen::render(Frame& f, const UiContext& ctx, char blink) {
       case SECOND: f.set(line, "%cSecond %2d", m, v_[5]); break;
       case UTC_OFFSET: f.set(line, "%cUTC %c%02d:%02d", m, off < 0 ? '-' : '+', aoff / 60, aoff % 60); break;
       case SET:    f.set(line, "%cSet clock%s", m, set_ ? "  (set)" : ""); break;
+      case BAR_CLOCK: f.set(line, "%cBar clock %s", m, ctx.state.cfg.bar_clock_local ? "Local" : "UTC"); break;
       default:     f.set(line, "%cBack", m); break;
     }
   });

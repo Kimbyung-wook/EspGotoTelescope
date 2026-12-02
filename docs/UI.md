@@ -27,7 +27,7 @@ SimpleGoTo(망원경 적도의 제어 펌웨어)를 SSD1306 OLED(128×64)와 로
 - **상태바(줄0)**: 어느 화면에서든 늘 보입니다.
   - 첫 글자는 시각 출처입니다: `T` GPS, `M` 손으로 맞춘 시각(DES-LOC-04), `P` 폰 시각(DES-LOC-05). 시각이 없으면 `T  0: 0: 0.0`입니다.
   - 쓰는 순서는 GPS(fix 있을 때) → 폰 시각 → 수동 시각입니다. 폰 시각은 원격 UI 페이지가 접속할 때마다 보내고, 2020년 이전 시각은 버립니다. 저장하지 않습니다.
-  - 시각은 UTC입니다(지역 시각은 5 Settings → Time 화면에서 봅니다).
+  - 시각은 기본이 UTC입니다. 5Settings → Time의 `Bar clock`을 `Local`로 바꾸면 지역 시각(UTC + UTC 오프셋)을 보여 줍니다. 설정으로 저장됩니다.
   - 전압은 A0에서 0.5초마다 읽어 거른 값입니다(`src/sensors/battery.h`). 분압 저항을 달고 `board_config.h`의 `VBAT_SENSE_ENABLE`을 1로 바꾸기 전에는 `V --.--`입니다. 배율은 `VBAT_FULL_SCALE_V`(가정: 직렬 1.2 MΩ, 15.2 V). 시뮬레이터는 `sensors`의 `power.v`(기본 12.60)를 씁니다.
   - 마지막 칸은 폰 원격 UI 표시입니다: 원격 UI를 끈 빌드는 비어 있고, AP만 켜져 있으면 `w`, 폰이 붙어 있으면 `W`입니다. PC 데모(`web_bridge.py`)도 페이지 접속 여부에 따라 `w`/`W`를 보여 줍니다.
 - **제목줄(줄1)**: 메인 메뉴 문자열 앞에 `*`를 붙여 지금 어느 화면에 있는지 표시합니다. 대상 화면은 대상 이름과 상태(`computing...`, `no loc/time`, `ON TARGET`)를 보여 줍니다.
@@ -72,13 +72,13 @@ Mag 10 Hz
 ```
 Main Menu
 ├─ 1Target ────────── Moon / Mercury / Venus / Mars / Jupiter / Saturn / Quit
-│                     └─ 대상 화면: 대상·경통 좌표, dRA/dDEC 안내, Track / Rate / Offset / Back
+│                     └─ 대상 화면: 대상·경통 좌표, dRA/dDEC 안내, Track / Rate / Offset / Sync / Back
 ├─ 2Polar Align ───── 고도 오차, 북극성 위치, Confirm aligned / Back
-├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / Back
+├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / I2C Scan / Back
 ├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Back
 ├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Att filter / Save / Reset defaults / Back
 │                     ├─ Location: Mode / Lat / Lon / Alt / Copy GPS fix / Save / Back
-│                     └─ Time: Year … Second / UTC offset / Set clock / Back
+│                     └─ Time: Year … Second / UTC offset / Set clock / Bar clock / Back
 ├─ 6RA Speed ──────── RRcmd(클릭 → 속도 편집) / RRate / Quit
 └─ Sleep
 ```
@@ -137,15 +137,18 @@ T.R.A. 187.48143 DEG?
  Track ON  15.0411"/s
  Rate Sidereal           ← 클릭하면 Sidereal ↔ Lunar
  Offset    +20.0 PWM     ← 클릭하면 편집 (다이얼 한 칸 = PWM 1)
+ Sync to target          ← 경통을 대상에 맞춘 뒤 클릭. 맞춘 뒤에는 Sync  +1.50  -0.27
 >Back   (RA uncal)       ← RAduty가 0(보정 전)이면 표시
 ```
 - **위치와 시각**이 없으면(DES-AST-01) 제목이 `*Mars    no loc/time`이고 좌표·안내 줄이 `---`입니다. 위치는 GPS → 직전 GPS → 수동 값 순서, 시각은 GPS → 폰 시각 → 수동 시각 순서로 씁니다(DES-LOC-01, 04, 05).
 - **대상 좌표**(R.A./DEC.): 광행시간, 세차, 관측지 시차를 보정한 날짜 기준 좌표입니다. 1초마다 다시 계산합니다.
 - **경통 좌표**(T.R.A./T.DEC., DES-PNT-02): 경통에 붙인 IMU의 롤/피치(자세 추정기 값)로 매 프레임 계산합니다. 극축이 정렬된 적도의를 가정하므로, 2Polar Align에서 정렬을 확인하기 전에는 끝에 `?`가 붙습니다.
-  - 중력만으로는 자오선 기준 거울상 두 자세를 구별할 수 없어서, 고른 대상에 가까운 쪽을 보여줍니다. 피어 뒤집힘(meridian flip) 자세도 같은 하늘 방향으로 접어서 계산합니다.
+  - 중력만으로는 자오선 기준 거울상 두 자세를 구별할 수 없어서, 직전에 보여 준 답에 이어지는 쪽을 보여 줍니다. 처음(또는 위치·시각을 잃은 뒤)과 Sync 직후에는 고른 대상에 가까운 쪽, 대상이 없으면 자오선 쪽입니다. 피어 뒤집힘(meridian flip) 자세도 같은 하늘 방향으로 접어서 계산합니다.
+  - 경통이 동서 수평(가대 시간각 ±90°)을 지나면 두 답이 만나서 반대쪽으로 이어질 수 있습니다. 좌표가 이상하면 Sync로 다시 맞춥니다.
   - IMU 축 방향은 `board_config.h`의 `IMU_TUBE_OPTICAL_AXIS`(광축), `IMU_TUBE_DEC_AXIS`(적위축)으로 정합니다. 경통을 천구 북극에 맞추고 T.DEC.가 +90 근처인지 확인합니다.
   - 정확도는 가속도계 수준(0.2~0.5°)이고, 극축 정렬 오차가 그대로 더해집니다. 지자기를 쓰는 방법 A(DES-PNT-01)는 아직 없습니다.
 - **안내**(DES-PNT-04): `dRA` = 대상 RA − 경통 RA(±180°로 접음)를 시간의 분(1° = 4분)으로, `E`(+)/`W`(−)와 함께 보여 줍니다. `dDEC`는 도 단위, `N`/`S`입니다. `|dRA·cos Dec|`와 `|dDEC|`가 모두 허용 범위(5Settings의 Guide tol, 기본 1°) 안이면 제목에 `ON TARGET`이 붙습니다.
+- **Sync**(DES-PNT-05): 경통을 대상(달, 행성)에 손으로 정확히 맞추고 클릭하면, 대상과 경통 좌표의 차이를 가대 시간각·적위 오프셋(도)으로 두고 이후 경통 좌표에 더합니다. 줄에 `Sync dHA dDEC`가 나옵니다. IMU를 붙인 각도 오차와 극축 정렬 오차를 Sync한 근처에서 없애며, 멀리 갈수록(특히 자오선 반대쪽) 덜 맞습니다. 대상이나 경통 좌표가 없으면 `Sync          ---`이고 클릭해도 아무 일도 없습니다. 전원을 끄면 지워지고, 다시 클릭하면 새로 맞춥니다.
 - **추적**(DES-TRK-01, 02): `Track`을 클릭하면 켜고 끕니다. 추적은 대상이 아니라 지금 경통이 가리키는 곳을 고른 속도로 따라갑니다. `Sidereal`은 위치·시각 없이도 돌고, `Lunar`는 달 계산(위치·시각 필요)이 있어야 돕니다(없으면 `Track ON    ---`, 모터 지령은 그대로).
 - **모터 지령**(DES-MOT-01, 02): 추적이 켜져 있으면 RRcmd를 `방향 × (RAduty × 속도 / 15.041 + Offset)`으로 덮어씁니다. 방향은 남반구(위도 < 0)에서 −1, 5Settings의 `Motor dir Reverse`면 한 번 더 뒤집습니다. RAduty가 0이면 Offset만으로 모터가 돕니다.
 - 추적은 화면에서 나가도 계속됩니다. 다른 대상을 고르거나 6RA Speed에서 RRcmd를 편집하면 꺼집니다. Offset은 대상을 바꿔도 유지됩니다.
@@ -178,6 +181,7 @@ State: adjust            ← adjust / ALT OK. AZ: Polaris / ALIGNED
  IMU Calib
  Att.Estimator
  Health                 ← 스크롤해서 보임
+ I2C Scan
  Back
 ```
 각 화면은 정보만 보여 주고, 클릭하면 3Status로 돌아갑니다.
@@ -211,6 +215,17 @@ bWz  XXXX.XXXXX dps      W +0.50 -0.25+12.00      EST  XXXXXX AST XXXXX
   - `Acc`: 가속도만으로 구한 기울기. `sd`: EKF가 스스로 추정한 1σ 오차.
   - `W`: 보정된 각속도 Wx Wy Wz[°/s]. 입력은 보정된 가속도·자이로입니다(DES-ATT-01).
 - Health: 구간별 실행 시간[µs]. AST는 마지막 천체 계산 시간입니다.
+
+```
+*I2C Scan    3 found      *I2C Scan
+0x3C SSD1306 OLED         Scanning...
+0x48 unknown
+0x69 ICM20948 IMU
+```
+- **I2C Scan**: 화면이 열려 있는 동안 메인 루프가 I2C 버스(0x08~0x77)에 빈 쓰기를 보내 ACK가 오는 주소를 모읍니다. 열자마자 한 번, 그 뒤 `I2C_SCAN_PERIOD_MS`(2 s)마다 다시 훑습니다(한 번에 몇 ms). 열린 첫 프레임은 `Scanning...`입니다.
+- 왼쪽은 7비트 주소, 오른쪽은 아는 부품 이름입니다(`sensors/i2c_devices.h`의 `i2cDeviceName`). 모르는 주소는 `unknown`이고, 알게 되면 그 표에 이름을 더합니다.
+- 아는 주소: `0x3C` SSD1306 OLED, `0x69` ICM20948(AD0 high), `0x68` ICM20948(AD0 low), `0x0C` AK09916(ICM20948 안의 지자기, bypass 모드일 때만 보임). GPS는 UART라 나오지 않습니다.
+- 6개가 넘으면 다이얼로 스크롤합니다. 16개까지 담고, 더 있으면 `more...`(SDA가 눌려 붙은 버스처럼 모든 주소가 답하는 경우).
 
 ### 4Calibration — 보정 (DES-CAL)
 ```
@@ -267,7 +282,7 @@ RAduty   +187.5 PWM     ← 항성시 속도에 해당하는 RA 듀티 (0 = 보�
  Back
 ```
 - 저장하는 값과 형식은 `src/config/settings.h`(DES-CFG-02, 03). 플래시에는 ESP8266 `EEPROM` 라이브러리로 256 B를 씁니다.
-- **언제 쓰는가**: `Save`, `RAduty = RRcmd`, `Reset defaults`, 보정 `Apply`, Location의 `Save`, Time의 `Set clock`(UTC 오프셋 때문), 그리고 직전 GPS 위치 자동 저장(아래). 저장된 내용과 같으면 쓰지 않습니다.
+- **언제 쓰는가**: `Save`, `RAduty = RRcmd`, `Reset defaults`, 보정 `Apply`, Location의 `Save`, Time의 `Set clock`(UTC 오프셋 때문)과 `Bar clock`, 그리고 직전 GPS 위치 자동 저장(아래). 저장된 내용과 같으면 쓰지 않습니다.
 - UI는 요청 플래그만 세우고, 메인 루프가 UI 다음에 `app::serviceRequests`로 씁니다. 그래서 `Flash: saved`는 한 프레임 뒤에 나옵니다.
 - Motor dir, Guide tol, Att filter는 바로 쓰이고, 전원을 꺼도 남기려면 `Save`를 누릅니다.
 - 자편각(DES-MAG-02)은 지자기 기능과 함께 넣습니다.
@@ -301,6 +316,7 @@ In use GPS 21:00:08     ← 지금 쓰는 시각을 지역 시각으로
  Second  0              ← 스크롤
  UTC +09:00             ← 15분 단위, -12:00 ~ +14:00
  Set clock  (set)       ← 클릭하면 위 값으로 수동 시각을 맞춤
+ Bar clock UTC          ← 클릭: 상태바 시각 UTC <-> Local (바로 저장)
  Back
 ```
 - 값을 클릭해서 고치고(월·일·시·분·초는 한 바퀴 돌아감), `Set clock`을 누르면 지역 시각 − UTC 오프셋을 수동 시각으로 씁니다. 날짜가 그 달에 없으면(2월 31일) 그 달 마지막 날로 맞춥니다.

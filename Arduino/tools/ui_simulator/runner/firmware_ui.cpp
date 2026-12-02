@@ -71,6 +71,11 @@ app::FrameInput toInput(unsigned long now_ms, int delta, const InputSnapshot& in
   in.power.valid = true;        // the simulator always "measures" the supply
   in.power.volts = (float)s.voltage;
   in.remote = s.remote;
+  // I2C Scan: the board's devices (OLED, ICM20948), as if the scan already ran
+  in.i2c.valid = true;
+  in.i2c.count = 2;
+  in.i2c.addr[0] = 0x3C;
+  in.i2c.addr[1] = 0x69;
 
   // Health: typical numbers from the board (the simulator does not time it)
   in.health.loop_hz = 10.0f;

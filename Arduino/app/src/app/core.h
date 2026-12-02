@@ -31,6 +31,7 @@ struct FrameInput {
   PowerState power;
   int remote = Telemetry::REMOTE_OFF;
   HealthState health;             // est_us / astro_us: see Core(micros)
+  I2cScanResult i2c;              // last I2C scan (only while I2C Scan is open)
   // Phone clock from the remote UI page since the last frame (DES-LOC-05)
   bool phone_time = false;
   unsigned long phone_unix_s = 0;
@@ -54,6 +55,7 @@ class Core {
   float finish(config::SettingsStore& store);
 
   bool displayOn() const { return !ctx_.state.display_off; }   // Sleep turns the OLED off
+  bool i2cScanOpen() const { return ctx_.state.i2c_scan_open; } // I2C Scan wants a scan
   UiContext& context() { return ctx_; }
   SimpleGoToUi& ui() { return ui_; }
 

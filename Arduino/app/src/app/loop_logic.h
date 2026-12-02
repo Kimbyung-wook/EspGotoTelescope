@@ -116,7 +116,10 @@ inline bool updateAstro(astro::TargetTracker& moon, astro::TargetTracker& target
   bool ran = updateMoonTelemetry(moon, t);
   ran |= updateTargetTelemetry(target, st.cfg.track_target, t);
   t.ra_calibrated = st.cfg.ra_duty_at_sidereal != 0.0f;
-  updateScopeTelemetry(t, optical_axis, dec_axis);
+  ScopeSync sync;
+  if (st.synced) { sync.dha_deg = st.sync_dha_deg; sync.ddec_deg = st.sync_ddec_deg; }
+  sync.count = st.sync_count;
+  updateScopeTelemetry(t, optical_axis, dec_axis, sync);
   return ran;
 }
 

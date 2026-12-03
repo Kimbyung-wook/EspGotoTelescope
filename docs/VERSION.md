@@ -4,10 +4,10 @@
 
 ```cpp
 #define SIMPLEGOTO_NAME    "SimpleGoTo"
-#define SIMPLEGOTO_VERSION "0.7.0"
+#define SIMPLEGOTO_VERSION "0.7.1"
 ```
 
-- 부팅 화면 첫 줄(`SimpleGoTo v0.7.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
+- 부팅 화면 첫 줄(`SimpleGoTo v0.7.1`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
 - PC 데모(`tools/ui_simulator/gui/web_bridge.py`)도 같은 파일을 읽어 보냅니다.
 
 ## 번호 규칙
@@ -20,6 +20,9 @@
 - 버전을 올리는 커밋은 메시지에 새 버전을 적습니다.
 
 ## 기록
+
+### 0.7.1 (2026-12-03)
+- 원격 UI 페이지: 다이얼을 왼쪽으로 옮기고 오른쪽에 `▲` / `OK` / `▼` 버튼(누르고 있으면 반복).
 
 ### 0.7.0 (2026-12-03)
 - 방위(Yaw): 경통 광축의 진북 방위를 Roll/Pitch 필터와 **따로** 추정(`estimation/heading.h`). 고른 추정기의 Roll/Pitch로 기울기 보정한 지자기 방위 + 자이로 수직 성분, τ 2 s(정지 중 10 s). `Acc`는 지자기 방위 그대로. EKF는 Roll/Pitch만.

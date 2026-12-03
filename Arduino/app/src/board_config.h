@@ -47,6 +47,23 @@
 #define IMU_TUBE_OPTICAL_AXIS  1
 #define IMU_TUBE_DEC_AXIS      2
 
+// Body frame of the IMU (sensors/imu_data.h imuSensorToBody): the accelerometer
+// X axis is reversed, so the body frame is a mirror image of the chip frame
+// (left-handed): -1. Cross products in body coordinates flip sign (heading).
+#define IMU_BODY_HANDED        -1
+// Magnetometer (AK09916 inside the ICM20948) -> body axes. The AK09916 axes are
+// the accelerometer's X, -Y, -Z (ICM-20948 datasheet), and the library passes
+// them on as they are; with the X reversal above: body = -mag on every axis.
+// Check: 3Status > Magneto "Dip" stays near the local inclination (Korea ~+53)
+// whichever way the sensor is turned; if it swings, an axis sign is wrong.
+#define IMU_MAG_TO_BODY_X     -1    // 1 = x, 2 = y, 3 = z, negative = opposite
+#define IMU_MAG_TO_BODY_Y     -2
+#define IMU_MAG_TO_BODY_Z     -3
+// Yaw: gyro about the vertical, pulled toward the tilt-compensated magnetic
+// heading with this time constant [s] (longer while the tube is still)
+#define YAW_TAU_S              2.0f
+#define YAW_TAU_STILL_S        10.0f
+
 // ICM20948 ranges set by Imu::begin() (texts on the boot screen: sensors/imu_ranges.h)
 // Accel range: 2 g gives 0.06 mg per count (~0.004 deg of tilt); 16 g would be
 // 0.49 mg (~0.03 deg), which shows as steps in the second decimal.
@@ -136,6 +153,7 @@
 #define REMOTE_UI_AP_SSID    "SimpleGoTo"
 #define REMOTE_UI_AP_PASS    "simplegoto"  // WPA2, at least 8 characters
 #define REMOTE_UI_AP_CHANNEL 6
+#define REMOTE_UI_POLL_US    5000UL       // HTTP / WebSocket poll period while waiting for the next frame
 #define REMOTE_UI_TX_DBM     10.0f        // 0 .. 20.5 dBm (lower = less current and Mag noise)
 #define REMOTE_UI_HTTP_PORT  80           // page : http://192.168.4.1/
 #define REMOTE_UI_WS_PORT    81           // WebSocket : ws://192.168.4.1:81/

@@ -21,10 +21,16 @@ public:
   void setPower(bool on);          // display on/off (Sleep), sent only on a change
   unsigned long printUs() const { return print_time_.last(); }
 
+  // Settings sent again every REFRESH_MS so a display reset by a supply dip
+  // (Wi-Fi transmit current) comes back by itself
+  static const unsigned long REFRESH_MS = 2000;
+
 private:
+  void refreshSettings();
   Adafruit_SSD1306 device_;
   StopwatchUs print_time_;
   bool power_on_ = true;
+  unsigned long refresh_ms_ = 0;
 };
 
 #endif // _OLED_H_

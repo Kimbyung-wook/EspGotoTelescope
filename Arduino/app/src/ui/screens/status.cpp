@@ -1,5 +1,7 @@
 #include "status.h"
+#include "../../estimation/heading.h"
 #include <math.h>
+#include <string.h>
 #include "../../gps/gps_link.h"
 #include "../../location/location.h"
 
@@ -23,42 +25,51 @@ void SensorScreen::onRotate(int delta, UiContext& /*ctx*/) {
   if (top_ < 0) top_ = 0;
 }
 
+// Value in 8 columns: fewer decimals as it grows (+9.80665, +30.0000, -150.000)
+static void fit8Value(char* out, size_t n, float v, bool sign) {
+  const float a = fabsf(v);
+  const int dec = a < 9.99999f ? 5 : (a < 99.9999f ? 4 : (a < 999.999f ? 3 : (a < 9999.99f ? 2 : 1)));
+  snprintf(out, n, sign ? "%+8.*f" : "%8.*f", dec, v);
+}
+
 void SensorScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   const ImuData& r = ctx.tel.imu.raw;
   const ImuData& c = ctx.tel.imu.corr;   // calibration applied (4Calibration)
   const config::Settings& cfg = ctx.state.cfg;
-  // groups of three axes: values, prefix, format of the number
-  struct Group { float v[3]; const char* tag; bool sign; };
+  // groups of three axes: values, label, format of the number
+  struct Group { float v[3]; const char* tag; bool sign; bool unit; };
   Group g[5];
   int groups = 0;
   char name;
   const char* unit;
   auto add = [&](const char* tag, bool sign, float x, float y, float z) {
     g[groups].v[0] = x; g[groups].v[1] = y; g[groups].v[2] = z;
-    g[groups].tag = tag; g[groups].sign = sign; groups++;
+    g[groups].tag = tag; g[groups].sign = sign;
+    g[groups].unit = strcmp(tag, "Scale") != 0;      // a ratio, no unit
+    groups++;
   };
   switch (kind_) {
     case ACCEL:
       name = 'A'; unit = "mpss";
-      add("r", true, r.ax, r.ay, r.az);
-      add("c", true, c.ax, c.ay, c.az);
-      add("b", true, cfg.accel_bias[0], cfg.accel_bias[1], cfg.accel_bias[2]);
-      add("s", false, cfg.accel_scale[0], cfg.accel_scale[1], cfg.accel_scale[2]);
-      add("sd", false, cfg.accel_sd[0], cfg.accel_sd[1], cfg.accel_sd[2]);
+      add("Raw", true, r.ax, r.ay, r.az);
+      add("Calib", true, c.ax, c.ay, c.az);
+      add("Bias", true, cfg.accel_bias[0], cfg.accel_bias[1], cfg.accel_bias[2]);
+      add("Scale", false, cfg.accel_scale[0], cfg.accel_scale[1], cfg.accel_scale[2]);
+      add("Std", false, cfg.accel_sd[0], cfg.accel_sd[1], cfg.accel_sd[2]);
       break;
     case GYRO:
       name = 'W'; unit = "dps";
-      add("r", true, r.wx, r.wy, r.wz);
-      add("c", true, c.wx, c.wy, c.wz);
-      add("b", true, cfg.gyro_bias[0], cfg.gyro_bias[1], cfg.gyro_bias[2]);
-      add("sd", false, cfg.gyro_sd[0], cfg.gyro_sd[1], cfg.gyro_sd[2]);
+      add("Raw", true, r.wx, r.wy, r.wz);
+      add("Calib", true, c.wx, c.wy, c.wz);
+      add("Bias", true, cfg.gyro_bias[0], cfg.gyro_bias[1], cfg.gyro_bias[2]);
+      add("Std", false, cfg.gyro_sd[0], cfg.gyro_sd[1], cfg.gyro_sd[2]);
       break;
     default:
       name = 'M'; unit = "uT";
-      add("r", true, r.mx, r.my, r.mz);
-      add("c", true, c.mx, c.my, c.mz);
-      add("o", true, cfg.mag_offset[0], cfg.mag_offset[1], cfg.mag_offset[2]);
-      add("s", false, cfg.mag_scale[0], cfg.mag_scale[1], cfg.mag_scale[2]);
+      add("Raw", true, r.mx, r.my, r.mz);
+      add("Calib", true, c.mx, c.my, c.mz);
+      add("Offs", true, cfg.mag_offset[0], cfg.mag_offset[1], cfg.mag_offset[2]);
+      add("Scale", false, cfg.mag_scale[0], cfg.mag_scale[1], cfg.mag_scale[2]);
       break;
   }
   if (kind_ == MAG)   // calibrated field strength: the same every way when the offset is right
@@ -67,15 +78,19 @@ void SensorScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
     renderTitle(f);
   for (int row = 0; row < ROWS; row++) {
     const int n = top_ + row;
+    if (kind_ == MAG && n == groups * 3) {   // inclination: the same every way when the axes are right
+      char num[16];
+      fit8Value(num, sizeof(num), ctx.tel.imu.dip_deg, true);
+      f.set(2 + row, "Dip     %s deg", num);
+      continue;
+    }
     if (n >= groups * 3) { f.blank(2 + row, 2 + row); continue; }
     const Group& k = g[n / 3];
     const int i = n % 3;
-    const bool scale = k.tag[0] == 's' && k.tag[1] == 0;    // a ratio, no unit
-    char tag[6];
-    snprintf(tag, sizeof(tag), "%s%c%c", k.tag, name, "xyz"[i]);
-    if (scale)       f.set(2 + row, "%-4s %9.5f", tag, k.v[i]);
-    else if (k.sign) f.set(2 + row, "%-3s %+10.5f %s", tag, k.v[i], unit);
-    else             f.set(2 + row, "%-4s %9.5f %s", tag, k.v[i], unit);
+    // "Raw  Ax  +0.12000 mpss": label, axis from column 6, value, unit
+    char num[16];
+    fit8Value(num, sizeof(num), k.v[i], k.sign);
+    f.set(2 + row, "%-5s%c%c %s%s%s", k.tag, name, "xyz"[i], num, k.unit ? " " : "", k.unit ? unit : "");
   }
 }
 
@@ -101,17 +116,25 @@ void AttEstScreen::render(Frame& f, const UiContext& ctx, char blink) {
   const ImuState& m = ctx.tel.imu;
   const int sel = ctx.state.cfg.att_filter;
   static const char* const NAMES[config::ATT_FILTER_COUNT] = {"CF", "EKF", "Acc"};
-  renderTitle(f);
+  // title, still detection on the right
+  f.set(1, "%-15s%6s", "*Att.Est.", m.still ? "Static" : "Moving");
+  // estimator list; beside it the moving sd (ATT_STD_FRAMES frames) of the one in use
+  static const char AXES[3] = {'R', 'P', 'Y'};
+  const float sd[3] = {m.roll_std_deg, m.pitch_std_deg, m.yaw_std_deg};
   for (int i = 0; i < config::ATT_FILTER_COUNT; i++) {
     const char mark = i == sel ? blink : ' ';
-    if (i == 0) f.set(2 + i, "%c%-13s%7s", mark, NAMES[i], m.still ? "static" : "moving");
-    else        f.set(2 + i, "%c%s", mark, NAMES[i]);
+    if (i == 2 && !m.yaw_valid) f.set(2 + i, "%c%-4s    Std.%c    ---", mark, NAMES[i], AXES[i]);
+    else f.set(2 + i, "%c%-4s    Std.%c %6.4f", mark, NAMES[i], AXES[i], clampAbs(fabsf(sd[i]), 9.9999f));
   }
-  // value of the estimator in use, moving sd on the left (ATT_STD_FRAMES frames)
+  // value of the estimator in use, unit at the right end
   char v[12];
-  f.set(5, "R sd%6.4f %s", clampAbs(m.roll_std_deg, 9.9999f), fit8(v, m.roll_est_deg));
-  f.set(6, "P sd%6.4f %s", clampAbs(m.pitch_std_deg, 9.9999f), fit8(v, m.pitch_est_deg));
-  f.set(7, "Y sd   ---      ---");   // yaw: not estimated yet (DES-ATT-02, magnetometer)
+  f.set(5, "%-9s%s deg", "Roll", fit8(v, m.roll_est_deg));
+  f.set(6, "%-9s%s deg", "Pitch", fit8(v, m.pitch_est_deg));
+  // yaw: heading of the optical axis, 0..360 east of north; else why there is none
+  if (m.yaw_valid)
+    f.set(7, "%-9s%s deg", "Yaw", fit8(v, m.yaw_deg));
+  else
+    f.set(7, "%-5s%16s", "Yaw", m.yaw_status == heading::OK ? "waiting..." : heading::statusText(m.yaw_status));
 }
 
 void I2cScanScreen::onRotate(int delta, UiContext& ctx) {

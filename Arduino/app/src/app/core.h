@@ -16,6 +16,7 @@
 #include "../estimation/attitude_ekf.h"
 #include "../estimation/still_detector.h"
 #include "../estimation/moving_std.h"
+#include "../estimation/heading.h"
 #include "../location/location.h"
 #include "../ui/frame.h"
 #include "../ui/simplegoto_ui.h"
@@ -72,6 +73,9 @@ class Core {
   static const int ATT_STD_FRAMES = 50;          // 5 s at 10 Hz
   MovingStd<ATT_STD_FRAMES> roll_std_, pitch_std_;
   int att_std_filter_ = -1;                      // estimator the window belongs to
+  heading::YawFilter yaw_;
+  MovingStd<ATT_STD_FRAMES> yaw_std_;
+  void updateYaw(Telemetry& t, const UiState& st, bool still);
   bool motor_on_ = false;       // last RA motor command != 0 (finish)
   astro::TargetTracker moon_tracker_;     // Moon (lunar rate), once per second
   astro::TargetTracker target_tracker_;   // 1Target, once per second

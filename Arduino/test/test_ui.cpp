@@ -6,6 +6,7 @@
 #include "../app/src/ui/simplegoto_ui.h"
 #include "../app/src/location/location.h"
 #include "../app/src/astro/astro.h"
+#include "../app/src/estimation/heading.h"
 
 namespace {
 struct UiFixture {
@@ -139,7 +140,7 @@ static const int TO_BACK[SimpleGoToUi::MAIN_ITEMS] = {
   1,   // Polar Align : Confirm, Back
   8,   // Status : 8 screens, Back
   3,   // Calibration : Gyro, Accel, Mag, Back
-  8,   // Settings : 9 items
+  9,   // Settings : 10 items
   2,   // RA Speed : RRcmd, RRate, Quit
   0,   // Sleep : click wakes
 };
@@ -175,19 +176,19 @@ TEST(ui_raw_and_calibrated_acc_gyro) {
   u.open(2);
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Accel");
-  CHECK_STR(u.f.lines[2], "rAx   +0.25000 mpss");
-  CHECK_STR(u.f.lines[5], "cAx   +0.05000 mpss");
-  CHECK_STR(u.f.lines[7], "cAz   +0.00000 mpss");
+  CHECK_STR(u.f.lines[2], "Raw  Ax +0.25000 mpss");
+  CHECK_STR(u.f.lines[5], "CalibAx +0.05000 mpss");
+  CHECK_STR(u.f.lines[7], "CalibAz +0.00000 mpss");
   u.click();
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Gyro");
-  CHECK_STR(u.f.lines[2], "rWx   +1.50000 dps");
-  CHECK_STR(u.f.lines[5], "cWx   -0.25000 dps");
+  CHECK_STR(u.f.lines[2], "Raw  Wx +1.50000 dps");
+  CHECK_STR(u.f.lines[5], "CalibWx -0.25000 dps");
   u.click();
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Magneto |M|   5.000");   // calibrated field strength
-  CHECK_STR(u.f.lines[2], "rMx  +30.00000 uT");
-  CHECK_STR(u.f.lines[5], "cMx   +3.00000 uT");
+  CHECK_STR(u.f.lines[2], "Raw  Mx +30.0000 uT");
+  CHECK_STR(u.f.lines[5], "CalibMx +3.00000 uT");
   u.click();
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Temp");
@@ -228,7 +229,7 @@ TEST(ui_i2c_scan_names_known_devices) {
 }
 
 // Att.Estimator: the dial picks the estimator in use (saved on leaving if changed);
-// roll/pitch of that one with their moving sd; yaw not estimated yet
+// moving sd beside the list, roll/pitch/yaw of that one below; why there is no yaw
 TEST(ui_att_estimator_picks_the_estimator) {
   UiFixture u;
   ImuState& m = u.ctx.tel.imu;
@@ -236,17 +237,30 @@ TEST(ui_att_estimator_picks_the_estimator) {
   m.roll_std_deg = 0.0012f; m.pitch_std_deg = 0.25f;
   u.open(2);
   u.step(5); u.click();
-  CHECK_STR(u.f.lines[1], "*Att.Estimator");
-  CHECK_STR(u.f.lines[2] + 1, "CF            moving");
+  CHECK_STR(u.f.lines[1], "*Att.Est.      Moving");
+  CHECK_STR(u.f.lines[2] + 1, "CF      Std.R 0.0012");
   CHECK(u.cursorAt(2) != ' ');                   // CF in use (default)
-  CHECK_STR(u.f.lines[3], " EKF");
-  CHECK_STR(u.f.lines[4], " Acc");
-  CHECK_STR(u.f.lines[5], "R sd0.0012 +1.50000");
-  CHECK_STR(u.f.lines[6], "P sd0.2500 -30.2500");
-  CHECK_STR(u.f.lines[7], "Y sd   ---      ---");
+  CHECK_STR(u.f.lines[3], " EKF     Std.P 0.2500");
+  CHECK_STR(u.f.lines[4], " Acc     Std.Y    ---");
+  CHECK_STR(u.f.lines[5], "Roll     +1.50000 deg");
+  CHECK_STR(u.f.lines[6], "Pitch    -30.2500 deg");
+  CHECK_STR(u.f.lines[7], "Yaw        waiting...");  // no heading seen yet
+  m.yaw_status = heading::NO_MAG;
+  u.step();
+  CHECK_STR(u.f.lines[7], "Yaw            no mag");
+  m.yaw_status = heading::NO_CAL;
+  u.step();
+  CHECK_STR(u.f.lines[7], "Yaw        no mag cal");
+  m.yaw_status = heading::VERTICAL;
+  u.step();
+  CHECK_STR(u.f.lines[7], "Yaw     axis vertical");
+  m.yaw_status = heading::OK; m.yaw_valid = true; m.yaw_deg = 123.25f; m.yaw_std_deg = 0.5f;
+  u.step();
+  CHECK_STR(u.f.lines[7], "Yaw      +123.250 deg");
+  CHECK_STR(u.f.lines[4], " Acc     Std.Y 0.5000");
   m.still = true;
   u.step();
-  CHECK_STR(u.f.lines[2] + 1, "CF            static");
+  CHECK_STR(u.f.lines[1], "*Att.Est.      Static");
   u.step(1);                                     // EKF in use
   CHECK(u.ctx.state.cfg.att_filter == config::ATT_FILTER_EKF);
   CHECK(u.cursorAt(3) != ' ' && u.cursorAt(2) == ' ');
@@ -299,19 +313,24 @@ TEST(ui_status_menu_and_info_screens) {
   u.step(1); u.click();
   CHECK_STR(u.f.lines[1], "*Accel");
   u.step(6);
-  CHECK_STR(u.f.lines[2], "bAx   +0.12500 mpss");
-  CHECK_STR(u.f.lines[5], "sAx    1.01000");
+  CHECK_STR(u.f.lines[2], "Bias Ax +0.12500 mpss");
+  CHECK_STR(u.f.lines[5], "ScaleAx  1.01000");
   u.step(20);                                    // stops at the last row
-  CHECK_STR(u.f.lines[7], "sdAz   0.01250 mpss");
-  CHECK_STR(u.f.lines[2], "sAx    1.01000");
+  CHECK_STR(u.f.lines[7], "Std  Az  0.01250 mpss");
+  CHECK_STR(u.f.lines[2], "ScaleAx  1.01000");
   u.click();
   CHECK(u.ui.manager().depth() == 2);
   // Magneto: offset and scale under the values
   u.ctx.state.cfg.mag_offset[1] = -30.0f;
   u.step(2); u.click();
   u.step(6);
-  CHECK_STR(u.f.lines[3], "oMy  -30.00000 uT");
-  CHECK_STR(u.f.lines[7], "sMz    1.00000");
+  CHECK_STR(u.f.lines[3], "Offs My -30.0000 uT");
+  CHECK_STR(u.f.lines[7], "ScaleMz  1.00000");
+  u.ctx.tel.imu.dip_deg = 53.5f;
+  u.step(1);                                     // last row: inclination (axis check)
+  CHECK_STR(u.f.lines[7], "Dip     +53.5000 deg");
+  u.step(5);
+  CHECK_STR(u.f.lines[7], "Dip     +53.5000 deg");
   u.click();
 }
 
@@ -687,6 +706,15 @@ TEST(ui_settings_items_and_scrolling) {
   CHECK(u.ctx.state.cfg.att_filter == config::ATT_FILTER_EKF);
   CHECK_STR(u.f.lines[7] + 1, "Att filter EKF");
   CHECK(!u.ctx.state.settings_save_request);     // kept by Save, like Motor dir
+  u.step(1);                                     // Mag decl : 0.1 deg steps, +-30
+  CHECK_STR(u.f.lines[7] + 1, "Mag decl  +0.0 deg");
+  u.click(); u.step(-85);
+  CHECK_STR(u.f.lines[7] + 1, "Mag decl  -8.5 deg");
+  u.click();
+  CHECK_NEAR(u.ctx.state.cfg.declination_deg, -8.5, 1e-5);
+  u.click(); u.step(-400); u.click();
+  CHECK_NEAR(u.ctx.state.cfg.declination_deg, -30.0, 1e-5);
+  CHECK(!u.ctx.state.settings_save_request);
   u.step(1); u.click();                          // Save
   CHECK(u.ctx.state.settings_save_request);
 }
@@ -694,7 +722,7 @@ TEST(ui_settings_items_and_scrolling) {
 TEST(ui_settings_reset_needs_a_second_click) {
   UiFixture u;
   u.open(4);
-  u.step(7); u.click();                          // Reset defaults : first click
+  u.step(8); u.click();                          // Reset defaults : first click
   CHECK_STR(u.f.lines[7] + 1, "Reset? click again");
   CHECK(!u.ctx.state.settings_reset_request);
   u.step(1); u.step(-1);                         // turning cancels

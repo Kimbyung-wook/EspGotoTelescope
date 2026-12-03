@@ -29,13 +29,34 @@ namespace {
 constexpr bool INPUT_ENABLED = true;
 constexpr int  MAX_PENDING_CLICKS = 3;      // clicks queued faster than 10 Hz
 constexpr unsigned long RESEND_MS = 1000;   // resend an unchanged frame (page "no data" check)
+// A phone that does not take the data (screen off, browser in the background,
+// weak signal) fills the TCP send buffer; the library's write() then waits up
+// to WEBSOCKETS_TCP_TIMEOUT (5 s) and the whole main loop stops with it. So a
+// frame is only sent when the buffer has room, and a phone that has had no
+// room for SKIP_LIMIT frames in a row is dropped (the page reconnects by itself).
+constexpr int  SEND_MARGIN = 8;             // WebSocket header (<= 4 bytes) and some slack
+constexpr int  SKIP_LIMIT  = 30;            // 3 s at 10 Hz
+
+// WebSocketsServer with a look at a client's TCP send buffer (protected in the library)
+class MirrorServer : public WebSocketsServer {
+ public:
+  using WebSocketsServer::WebSocketsServer;
+  // bytes that can be written without waiting; -1 if the client is not connected
+  int writable(uint8_t num) {
+    if (num >= WEBSOCKETS_SERVER_CLIENT_MAX) return -1;
+    WSclient_t& c = _clients[num];
+    if (c.status != WSC_CONNECTED || c.tcp == nullptr) return -1;
+    return c.tcp->availableForWrite();
+  }
+};
 
 #define HELLO_TAIL ",\"name\":\"" SIMPLEGOTO_NAME "\",\"version\":\"" SIMPLEGOTO_VERSION "\"}}"
 const char HELLO_INPUT[]  = "{\"hello\":{\"input\":true" HELLO_TAIL;
 const char HELLO_MIRROR[] = "{\"hello\":{\"input\":false" HELLO_TAIL;
 
 ESP8266WebServer http(REMOTE_UI_HTTP_PORT);
-WebSocketsServer ws(REMOTE_UI_WS_PORT);
+MirrorServer ws(REMOTE_UI_WS_PORT);
+int skipped[WEBSOCKETS_SERVER_CLIENT_MAX] = {0};   // frames in a row with no room
 
 Frame last;               // last frame sent
 bool  force_send = true;  // a new client needs the current frame
@@ -94,6 +115,7 @@ bool findUnsigned(const char* msg, const char* key, unsigned long& value) {
 
 void onWsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
   if (type == WStype_CONNECTED) {
+    if (num < WEBSOCKETS_SERVER_CLIENT_MAX) skipped[num] = 0;
     ws.sendTXT(num, INPUT_ENABLED ? HELLO_INPUT : HELLO_MIRROR);
     force_send = true;
     return;
@@ -176,7 +198,19 @@ void publish(const Frame& frame) {
   json[pos++] = ']';
   json[pos++] = '}';
   json[pos] = '\0';
-  ws.broadcastTXT(json, pos);
+  for (uint8_t n = 0; n < WEBSOCKETS_SERVER_CLIENT_MAX; n++) {
+    const int room = ws.writable(n);
+    if (room < 0) continue;                             // no client here
+    if (room >= (int)pos + SEND_MARGIN) {
+      ws.sendTXT(n, json, pos);
+      skipped[n] = 0;
+    } else if (++skipped[n] >= SKIP_LIMIT) {            // not reading: let it reconnect
+      skipped[n] = 0;
+      ws.disconnect(n);
+    } else {
+      force_send = true;                                // send this frame when there is room
+    }
+  }
 }
 
 void takeInput(int& rotate, bool& click) {

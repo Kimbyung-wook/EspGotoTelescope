@@ -60,7 +60,7 @@ ESP8266(NodeMCU v3)에는 Bluetooth가 없고 Wi-Fi만 있습니다. Wi-Fi로 �
   - ESP → 폰: 화면 줄이 바뀐 프레임에만 `{"lines":[8줄]}`. 글자 이스케이프는 UI 시뮬레이터와 같음(0x20 미만, 0x7F 이상 → `\u00XX`).
   - 폰 → ESP: `{"rotate":n}`(−100~100), `{"click":1}`를 세기만 하고, 받은 누계를 `{"rx":{"rotate":합,"click":합}}`로 되돌려 보냅니다(페이지 아래에 표시 → 왕복 확인용). **UI 입력에는 아직 합치지 않습니다(2단계).**
   - 끔(0): `setup()` 맨 앞에서 `WiFi.persistent(false); WiFi.mode(WIFI_OFF)`. 네트워크 코드는 링크되지 않습니다.
-- `app.ino`: `monitor->print()` 다음에 `remote::publish(frame)`, 대기 루프에서 `yield()` 전에 `remote::poll()`. `SimpleGoToUi::step`은 그대로입니다.
+- `app.ino`: `monitor->print()` 다음에 `remote::publish(frame)`, 대기 루프에서 5 ms(`REMOTE_UI_POLL_US`)마다 `remote::poll()`(2026-12-03: 전에는 대기 루프를 돌 때마다 불러서 빈 폴링 수천 번이 `NET`을 채웠음). 화면 전송은 폰의 TCP 송신 버퍼에 자리가 있을 때만 하고, 3초(30프레임) 연속 자리가 없으면 연결을 끊습니다. 라이브러리 `write()`가 폰이 안 받을 때 최대 5 s(`WEBSOCKETS_TCP_TIMEOUT`) 기다려 메인 루프 전체가 멈췄기 때문입니다. 페이지는 1초 뒤 스스로 다시 붙습니다. 또 Wi-Fi 송신 때 전원이 흔들려 OLED가 리셋되는 경우에 대비해, OLED 설정 명령을 2초마다 다시 보냅니다(`Oled::refreshSettings`, 화면 끄기 명령은 빼서 깜빡이지 않음). `SimpleGoToUi::step`은 그대로입니다.
 - 참고: core 3.x는 이미 부팅 때 Wi-Fi를 끈 채(모뎀 슬립) 시작합니다(`__disableWiFiAtBootTime`). 그래서 위험표의 "기본 Wi-Fi 상태"는 core 3.1.2에서는 이미 해결되어 있고, 명시 호출은 보험입니다.
 
 라이브러리: **WebSockets 2.7.2** (Markus Sattler, `links2004/arduinoWebSockets`). ESP8266 core에는 WebSocket 서버가 없어서 설치했습니다. Arduino 라이브러리 관리자에 있고 ESP8266에서 가장 널리 쓰이며, core의 `WiFiServer` 위에서 돌아 추가 의존성이 없습니다. `REMOTE_UI_ENABLE 1`로 빌드할 때만 필요합니다.
@@ -151,7 +151,7 @@ Arduino/scripts/build.sh --build-property "compiler.cpp.extra_flags=-DREMOTE_UI_
   - 클릭은 한 루프에 하나씩 꺼내고, 쌓아 두는 클릭은 최대 3개입니다(연타가 화면 여러 장을 한꺼번에 넘기지 않게).
   - 연결이 끊기면 쌓인 회전량과 클릭을 버립니다.
   - `REMOTE_UI_ENABLE=0`이면 `takeInput`은 항상 0을 돌려주는 inline 함수라 코드가 늘지 않습니다.
-- 페이지: 화면 아래에 가상 다이얼(원 + 손잡이 표시)과 가운데 `OK` 버튼, 그 아래 `−10 −1 +1 +10` 버튼.
+- 페이지: 화면 아래 왼쪽에 가상 다이얼(원 + 손잡이 표시)과 가운데 `OK` 버튼, 오른쪽에 `▲` / `OK` / `▼` 버튼(2026-12-03, 다이얼을 돌리기 힘들 때. `▲` = −1, `▼` = +1, 누르고 있으면 0.4초 뒤부터 0.12초마다 반복), 그 아래 `−10 −1 +1 +10` 버튼.
   - 다이얼은 원을 따라 끌면 15°마다 한 칸(시계 방향 = +, 로터리와 같음). 한 바퀴 = 24칸. 칸 수는 50 ms마다 모아서 보냅니다.
   - 한 칸마다, 버튼을 누를 때마다 짧게 진동합니다(지원하는 폰).
 - PC 데모로 확인: OK로 화면을 나가고, 다이얼 시계 방향 90°(+6칸), 반시계 45°(−3칸)로 메뉴 커서가 그만큼 움직이는 것을 확인했습니다.

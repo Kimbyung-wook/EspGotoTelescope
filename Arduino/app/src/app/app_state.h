@@ -68,6 +68,13 @@ struct ImuState {
   // Standard deviation of the estimate in use over the last ATT_STD_FRAMES frames
   // (restarts when the estimator changes)
   float roll_std_deg = 0.0f, pitch_std_deg = 0.0f;
+  // Yaw: heading of the optical axis, east of true north (magnetic + declination),
+  // gyro about the vertical pulled toward the magnetometer (estimation/heading.h).
+  // Not part of the roll/pitch filters. yaw_status: heading::Status (why not valid)
+  bool  yaw_valid = false;
+  int   yaw_status = 0;
+  float yaw_deg = 0.0f, yaw_std_deg = 0.0f;
+  float dip_deg = 0.0f;                             // field inclination (axis check)
 };
 
 // Power (src/sensors/battery.h): status bar shows "V --.--" until measured

@@ -3,6 +3,7 @@
 #define _IMU_DATA_H_
 #include <math.h>
 #include "../util/angles.h"
+#include "../board_config.h"
 
 /************************************/
 // IMU measurement in the telescope body frame
@@ -39,9 +40,11 @@ inline ImuData imuSensorToBody(const float acc[3], const float gyro_radps[3],
   d.wx =  gyro_radps[0] * RAD2DEG;
   d.wy = -gyro_radps[1] * RAD2DEG;
   d.wz = -gyro_radps[2] * RAD2DEG;
-  d.mx = mag[0];
-  d.my = mag[1];
-  d.mz = mag[2];
+  // signed sensor axis (1..3) -> value
+  auto pick = [](const float v[3], int a) { return a < 0 ? -v[-a - 1] : v[a - 1]; };
+  d.mx = pick(mag, IMU_MAG_TO_BODY_X);
+  d.my = pick(mag, IMU_MAG_TO_BODY_Y);
+  d.mz = pick(mag, IMU_MAG_TO_BODY_Z);
   d.temperature = temperature;
   return d;
 }

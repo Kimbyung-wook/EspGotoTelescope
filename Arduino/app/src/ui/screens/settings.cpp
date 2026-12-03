@@ -1,4 +1,5 @@
 #include "settings.h"
+#include <math.h>
 #include "../../astro/astro.h"
 #include "../../location/location.h"
 
@@ -6,6 +7,13 @@
 // Settings
 /************************************/
 void SettingsScreen::onRotate(int delta, UiContext& ctx) {
+  if (decl_editing_) {
+    float& d = ctx.state.cfg.declination_deg;
+    d = roundf((d + DECL_STEP * delta) * 10.0f) / 10.0f;
+    if (d < -30.0f) d = -30.0f;
+    if (d > 30.0f) d = 30.0f;
+    return;
+  }
   if (editing_) {
     float& tol = ctx.state.cfg.guide_tolerance_deg;
     tol += TOL_STEP * delta;
@@ -20,6 +28,7 @@ void SettingsScreen::onRotate(int delta, UiContext& ctx) {
 void SettingsScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
   UiState& st = ctx.state;
   if (editing_) { editing_ = false; return; }
+  if (decl_editing_) { decl_editing_ = false; return; }
   switch (cursor_.selected()) {
     case SET_RA_DUTY:                       // RRcmd found on RA Speed by following a star
       st.cfg.ra_duty_at_sidereal = st.ra_speed_cmd;
@@ -32,6 +41,7 @@ void SettingsScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
     case ATT_FILTER:                        // CF -> EKF -> Acc (gravity only) -> CF
       st.cfg.att_filter = (uint8_t)((st.cfg.att_filter + 1) % config::ATT_FILTER_COUNT);
       break;
+    case MAG_DECL: decl_editing_ = true; break;   // yaw: magnetic north -> true north
     case SAVE:
       st.settings_save_request = true;
       break;
@@ -72,6 +82,7 @@ void SettingsScreen::render(Frame& f, const UiContext& ctx, char blink) {
           case MOTOR_DIR:   f.set(line, "%cMotor dir %s", m, st.cfg.motor_reverse ? "Reverse" : "Normal"); break;
           case GUIDE_TOL:   f.set(line, "%cGuide tol %5.2f deg", editing_ ? blink : m, st.cfg.guide_tolerance_deg); break;
           case ATT_FILTER:  f.set(line, "%cAtt filter %s", m, config::attFilterName(st.cfg.att_filter)); break;
+          case MAG_DECL:    f.set(line, "%cMag decl %+5.1f deg", decl_editing_ ? blink : m, st.cfg.declination_deg); break;
           case SAVE:        f.set(line, "%cSave", m); break;
           case RESET:       f.set(line, "%c%s", m, confirm_reset_ ? "Reset? click again" : "Reset defaults"); break;
           default:          f.set(line, "%cBack", m); break;

@@ -22,7 +22,7 @@ public:
 // One sensor, a page the dial scrolls (6 rows at a time):
 //   raw values (r), calibrated values (c), then the calibration in use
 //   Accel : bias (b), scale (s), noise sd (sd)   Gyro : bias (b), noise sd (sd)
-//   Mag   : offset (o), scale (s)
+//   Mag   : offset (o), scale (s), then the field inclination (Dip, axis check)
 class SensorScreen : public InfoScreen {
 public:
   enum Kind { ACCEL, GYRO, MAG };
@@ -31,7 +31,7 @@ public:
   void onEnter(UiContext& /*ctx*/) override { top_ = 0; }
   void onRotate(int delta, UiContext& ctx) override;
   void render(Frame& f, const UiContext& ctx, char blink) override;
-  int lines() const { return kind_ == MAG ? 12 : (kind_ == ACCEL ? 15 : 12); }
+  int lines() const { return kind_ == MAG ? 13 : (kind_ == ACCEL ? 15 : 12); }
 private:
   Kind kind_;
   int top_ = 0;

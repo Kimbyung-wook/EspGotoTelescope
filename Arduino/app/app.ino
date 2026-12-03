@@ -224,12 +224,20 @@ void loop() {
   // Simple scheduler : wait for the next period
   /************************************/
   perform_rest.start();
+#if REMOTE_UI_ENABLE
+  unsigned long poll_us = micros() - REMOTE_UI_POLL_US;   // first poll right away
+#endif
   while (!loop_timer.due(micros())) {
     imu.sampleIfDue(micros());   // spread the IMU samples over the frame
 #if REMOTE_UI_ENABLE
+    // HTTP / WebSocket every REMOTE_UI_POLL_US, not on every pass: an idle poll
+    // still costs tens of us, and thousands of them filled the wait (and NET)
     const unsigned long poll_start = micros();
-    remote::poll();   // HTTP / WebSocket
-    net_frame_us += micros() - poll_start;
+    if (poll_start - poll_us >= REMOTE_UI_POLL_US) {
+      poll_us = poll_start;
+      remote::poll();
+      net_frame_us += micros() - poll_start;
+    }
 #endif
     yield();
   }

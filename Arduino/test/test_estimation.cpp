@@ -4,8 +4,10 @@
 #include "../app/src/estimation/attitude_ekf.h"
 #include "../app/src/estimation/still_detector.h"
 #include "../app/src/estimation/moving_std.h"
+#include "../app/src/estimation/heading.h"
 #include "../app/src/util/rate_meter.h"
 #include "../app/src/app/loop_logic.h"
+#include "../app/src/app/core.h"
 
 using namespace cal;
 
@@ -523,4 +525,128 @@ TEST(rate_meter_measures_the_loop) {
   RateMeter<5> s;
   s.tick(0); s.tick(50000);
   CHECK_NEAR(s.hz(), 20.0, 1e-4);                  // before the window is full
+}
+
+/************************************/
+// Yaw (heading), estimation/heading.h
+/************************************/
+namespace {
+const float AXIS_X[3] = {1.0f, 0.0f, 0.0f};
+// field of 50 uT, dip 53.13 deg: 30 along 'north' (horizontal), 40 down
+void field(const float north[3], const float up[3], float m[3]) {
+  for (int i = 0; i < 3; i++) m[i] = 30.0f * north[i] - 40.0f * up[i];
+}
+}
+
+TEST(heading_level_axis_toward_north_and_dip) {
+  float up[3]; heading::upFromRollPitch(0.0f, 0.0f, up);
+  float m[3]; field(AXIS_X, up, m);
+  float h = -1.0f;
+  CHECK(heading::magHeadingDeg(up, m, AXIS_X, -1, h) == heading::OK);
+  CHECK_NEAR(h, 0.0, 1e-3);
+  CHECK_NEAR(heading::dipDeg(up, m), 53.1301, 1e-3);
+}
+
+// Field turning by +a about up in the body frame: heading -a in the mirrored
+// (left-handed) body frame, +a in a right-handed one. Body turning counterclockwise
+// seen from above turns the field +a in the mirrored frame: heading goes down.
+TEST(heading_follows_the_field_direction) {
+  float up[3]; heading::upFromRollPitch(0.0f, 0.0f, up);
+  for (float a = -170.0f; a < 180.0f; a += 25.0f) {
+    const float r = a * util::kDegToRadF;
+    const float n[3] = {cosf(r), sinf(r), 0.0f};
+    float m[3]; field(n, up, m);
+    float h;
+    CHECK(heading::magHeadingDeg(up, m, AXIS_X, -1, h) == heading::OK);
+    CHECK_NEAR(heading::wrap180f(h + a), 0.0, 1e-3);
+    CHECK(heading::magHeadingDeg(up, m, AXIS_X, 1, h) == heading::OK);
+    CHECK_NEAR(heading::wrap180f(h - a), 0.0, 1e-3);
+  }
+}
+
+// Tilt compensation: rolled 20 deg, pitched -15 deg, same heading and dip
+TEST(heading_tilt_compensated) {
+  float up[3]; heading::upFromRollPitch(20.0f, -15.0f, up);
+  // horizontal unit vector closest to the axis = north
+  const float au = up[0];
+  float n[3] = {1.0f - au * up[0], -au * up[1], -au * up[2]};
+  const float nn = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+  for (float& v : n) v /= nn;
+  float m[3]; field(n, up, m);
+  float h;
+  CHECK(heading::magHeadingDeg(up, m, AXIS_X, -1, h) == heading::OK);
+  CHECK_NEAR(heading::wrap180f(h), 0.0, 1e-3);
+  CHECK_NEAR(heading::dipDeg(up, m), 53.1301, 1e-3);
+}
+
+TEST(heading_axis_vertical_has_no_heading) {
+  float up[3]; heading::upFromRollPitch(0.0f, -85.0f, up);   // x nearly straight up
+  float m[3]; field(AXIS_X, up, m);
+  m[1] += 30.0f;
+  float h;
+  CHECK(heading::magHeadingDeg(up, m, AXIS_X, -1, h) == heading::VERTICAL);
+  const float none[3] = {0.0f, 0.0f, 0.0f};
+  CHECK(heading::magHeadingDeg(up, none, AXIS_X, -1, h) == heading::NO_MAG);
+  CHECK_STR(heading::statusText(heading::NO_CAL), "no mag cal");
+}
+
+// Gyro about up: the heading rate has the same sign convention as the field test
+TEST(heading_rate_matches_the_magnetic_heading) {
+  float up[3]; heading::upFromRollPitch(10.0f, 5.0f, up);
+  const float w[3] = {10.0f * up[0], 10.0f * up[1], 10.0f * up[2]};   // 10 deg/s about up
+  CHECK_NEAR(heading::headingRateDps(w, up, -1), 10.0, 1e-4);
+  CHECK_NEAR(heading::headingRateDps(w, up, 1), -10.0, 1e-4);
+  const float side[3] = {0.0f, up[2], -up[1]};                        // perpendicular: no change
+  CHECK_NEAR(heading::headingRateDps(side, up, -1), 0.0, 1e-4);
+}
+
+TEST(yaw_filter_starts_on_the_magnetic_heading_and_wraps) {
+  heading::YawFilter y;
+  y.update(false, 0.0f, 5.0f, 0.1f, 2.0f, true);
+  CHECK(!y.valid());                               // gyro alone: no start
+  y.update(true, 359.0f, 0.0f, 0.1f, 2.0f, true);
+  CHECK(y.valid());
+  CHECK_NEAR(y.yawDeg(), 359.0, 1e-4);
+  for (int i = 0; i < 20; i++) y.update(false, 0.0f, 10.0f, 0.1f, 2.0f, true);   // +20 deg
+  CHECK_NEAR(y.yawDeg(), 19.0, 1e-3);
+  CHECK_NEAR(y.unwrappedDeg(), 379.0, 1e-3);
+}
+
+TEST(yaw_filter_pulls_toward_the_magnet_across_north) {
+  heading::YawFilter y;
+  y.update(true, 350.0f, 0.0f, 0.1f, 2.0f, true);
+  for (int i = 0; i < 300; i++) y.update(true, 10.0f, 0.0f, 0.1f, 2.0f, true);   // 30 s = 15 tau
+  CHECK_NEAR(heading::wrap180f(y.yawDeg() - 10.0f), 0.0, 1e-3);
+  CHECK_NEAR(y.unwrappedDeg(), 370.0, 1e-3);       // the short way, through north
+  // Acc: no gyro, the magnetic heading as it is
+  y.update(true, 200.0f, 50.0f, 0.1f, 2.0f, false);
+  CHECK_NEAR(y.yawDeg(), 200.0, 1e-4);
+  y.reset();
+  CHECK(!y.valid());
+}
+
+// Core: no calibration -> the reason, calibrated -> heading east of true north
+TEST(core_yaw_reason_then_heading_with_declination) {
+  app::Core core(10.0f, nullptr);
+  config::RamSettingsStore store;
+  core.begin(store);
+  app::FrameInput in;
+  in.imu.az = GRAVITY; in.imu.mx = 30.0f; in.imu.mz = -40.0f;   // axis toward magnetic north
+  Frame f;
+  core.step(in, f);
+  const ImuState& m = core.context().tel.imu;
+  CHECK(!m.yaw_valid);
+  CHECK(m.yaw_status == heading::NO_CAL);
+  CHECK_NEAR(m.dip_deg, 53.1301, 0.05);
+  config::Settings& cfg = core.context().state.cfg;
+  cfg.mag_scale[0] = 1.0001f;                       // "calibrated"
+  cfg.declination_deg = -8.5f;                       // Korea: west
+  for (int i = 0; i < 5; i++) core.step(in, f);
+  CHECK(m.yaw_valid);
+  CHECK(m.yaw_status == heading::OK);
+  CHECK_NEAR(m.yaw_deg, 351.5, 0.05);
+  in.imu.mx = in.imu.my = in.imu.mz = 0.0f;
+  core.step(in, f);
+  CHECK(!m.yaw_valid);
+  CHECK(m.yaw_status == heading::NO_MAG);
 }

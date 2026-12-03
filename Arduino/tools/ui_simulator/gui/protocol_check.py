@@ -17,7 +17,7 @@ from web_bridge import firmware_version
 TITLES = ["*1Target", "*2Polar Align", "*3Status", "*4Calibration", "*5Settings",
           "*6RA Speed", " "]   # Sleep blanks the title line
 # rotations from the first row to Back/Quit; None = click leaves
-EXIT_ROTATE = [5, 1, 8, 3, 8, 2, None]
+EXIT_ROTATE = [5, 1, 8, 3, 9, 2, None]
 
 failures = 0
 verbose = False
@@ -112,7 +112,7 @@ def main():
         c.rotate(1); c.step()
         c.click()
         f = c.step()                         # Gyro
-        check(f["lines"][4] == "rWz  -12.50000 dps", "Wz on Gyro screen", f)
+        check(f["lines"][4] == "Raw  Wz -12.5000 dps", "Wz on Gyro screen", f)
         c.click(); c.step()
 
         # reset with failing devices

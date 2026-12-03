@@ -13,7 +13,9 @@ TEST(imu_sensor_to_body_axes_and_dps) {
   CHECK_NEAR(d.wx,  0.1 * 57.29578, 1e-3);
   CHECK_NEAR(d.wy, -0.2 * 57.29578, 1e-3);
   CHECK_NEAR(d.wz, -0.3 * 57.29578, 1e-3);
-  CHECK_NEAR(d.mx, 10.0, 1e-6);
+  CHECK_NEAR(d.mx, -10.0, 1e-6);                     // AK09916 axes, X reversed
+  CHECK_NEAR(d.my, -20.0, 1e-6);
+  CHECK_NEAR(d.mz, -30.0, 1e-6);
   CHECK_NEAR(d.temperature, 25.0, 1e-6);
 }
 

@@ -27,26 +27,34 @@ body.off #dot,body.off #scr{opacity:.35}
 #row{display:flex;gap:6px}
 #row button{flex:1;background:#180000;color:var(--fg);border:1px solid #500;font:20px monospace;padding:14px 0}
 #row button:active{background:#400}
-#dial{position:relative;width:min(70vw,260px);aspect-ratio:1;margin:14px auto 12px;border-radius:50%;
+#pad{display:flex;align-items:center;gap:14px;margin:14px 0 12px}
+#dial{position:relative;flex:none;width:min(58vw,240px);aspect-ratio:1;margin:0 0 0 2%;border-radius:50%;
  border:2px solid #500;background:radial-gradient(circle,#140000 55%,#0a0000 56%);touch-action:none;user-select:none}
 #knob{position:absolute;left:50%;top:4%;width:6%;height:16%;margin-left:-3%;border-radius:4px;background:var(--fg)}
 #arm{position:absolute;inset:0;transform-origin:50% 50%}
 #ok{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:#200;color:var(--fg);
  border:1px solid #600;font:22px monospace}
 #ok:active{background:#500}
+#side{flex:1;display:flex;flex-direction:column;gap:8px;align-self:stretch;justify-content:center}
+#side button{flex:1;max-height:76px;min-height:52px;background:#180000;color:var(--fg);border:1px solid #500;
+ font:24px monospace;touch-action:none;user-select:none}
+#side button:active,#side button.held{background:#400}
 </style></head><body>
 <div id="hd">SimpleGoTo <span id="ver"></span></div>
 <canvas id="dot" width="128" height="64"></canvas>
 <pre id="scr">connecting...</pre>
 <div id="in">
+<div id="pad">
 <div id="dial"><div id="arm"><div id="knob"></div></div><button id="ok">OK</button></div>
+<div id="side"><button id="up" data-r="-1">&#9650;</button><button id="ok2">OK</button><button id="dn" data-r="1">&#9660;</button></div>
+</div>
 <div id="row"><button data-r="-10">-10</button><button data-r="-1">-1</button><button data-r="1">+1</button><button data-r="10">+10</button></div>
 </div>
 <div id="st">-</div><button id="mode">TEXT</button>
 <script>
 // SimpleGoTo remote UI page (docs/REMOTE_UI_PLAN.md). Served by the ESP8266 and by
 // tools/ui_simulator/gui/web_bridge.py. WebSocket port = HTTP port + 1 (ESP: 80 -> 81).
-// Input (dial, OK, +-1/+-10) is shown only when the server says hello.input = true.
+// Input (dial, OK, up/OK/down beside the dial, +-1/+-10) is shown only when the server says hello.input = true.
 var ws, retry = null, last = 0, lock = null, inputOk = false, cur = [];
 // Adafruit GFX classic 5x7 font (glcdfont.c, BSD license, Copyright (c) 2012 Adafruit
 // Industries): 256 glyphs x 5 column bytes, bit 0 = top pixel. Same glyphs as the OLED.
@@ -159,6 +167,24 @@ document.getElementById('row').addEventListener('click', function (e) {
   send({ rotate: +b.dataset.r }); buzz();
 });
 document.getElementById('ok').addEventListener('click', function () { send({ click: 1 }); buzz(); });
+document.getElementById('ok2').addEventListener('click', function () { send({ click: 1 }); buzz(); });
+// Up / down beside the dial: one step per press (up = -1, like turning the dial
+// counterclockwise); held, it repeats after REPEAT_DELAY_MS every REPEAT_MS.
+var REPEAT_DELAY_MS = 400, REPEAT_MS = 120;
+['up', 'dn'].forEach(function (id) {
+  var b = document.getElementById(id), t = null;
+  function step() { send({ rotate: +b.dataset.r }); buzz(); }
+  function stop() { if (t) { clearTimeout(t); t = null; } b.classList.remove('held'); }
+  b.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); stop(); step(); b.classList.add('held');
+    b.setPointerCapture(e.pointerId);
+    t = setTimeout(function rep() { step(); t = setTimeout(rep, REPEAT_MS); }, REPEAT_DELAY_MS);
+  });
+  b.addEventListener('pointerup', stop);
+  b.addEventListener('pointercancel', stop);
+  b.addEventListener('lostpointercapture', stop);
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+});
 // Virtual dial: drag around the ring, one step per STEP_DEG like a rotary detent
 // (clockwise = +, as the encoder). Steps are sent at most every 50 ms.
 var STEP_DEG = 15, dial = document.getElementById('dial'), arm = document.getElementById('arm');
@@ -204,5 +230,5 @@ connect();
 </body></html>
 )PAGE";
 // HTTP ETag: the phone keeps the page and only revalidates (304) until it changes
-static const char REMOTE_PAGE_ETAG[] = "\"85f05095cf64\"";
+static const char REMOTE_PAGE_ETAG[] = "\"5df56583ff66\"";
 }  // namespace remote

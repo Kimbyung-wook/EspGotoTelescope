@@ -45,11 +45,12 @@ private:
 
 class SettingsScreen : public PageScreen {
 public:
-  enum Item { SET_RA_DUTY = 0, LOCATION, TIME, MOTOR_DIR, GUIDE_TOL, ATT_FILTER, SAVE, RESET, BACK, ITEMS };
+  enum Item { SET_RA_DUTY = 0, LOCATION, TIME, MOTOR_DIR, GUIDE_TOL, ATT_FILTER, MAG_DECL, SAVE, RESET, BACK, ITEMS };
   static const int INFO_LINES = 2;               // Flash status, RAduty
   static constexpr float TOL_STEP = 0.1f;
+  static constexpr float DECL_STEP = 0.1f;   // magnetic declination, deg (east +)
   explicit SettingsScreen(const char* title) : PageScreen(INFO_LINES, ITEMS), title_(title) {}
-  void onEnter(UiContext& /*ctx*/) override { cursor_.reset(); confirm_reset_ = false; editing_ = false; }
+  void onEnter(UiContext& /*ctx*/) override { cursor_.reset(); confirm_reset_ = false; editing_ = false; decl_editing_ = false; }
   void onRotate(int delta, UiContext& ctx) override;
   void onClick(ScreenManager& mgr, UiContext& ctx) override;
   void render(Frame& f, const UiContext& ctx, char blink) override;
@@ -57,6 +58,7 @@ private:
   const char* title_;
   bool confirm_reset_ = false;   // Reset needs a second click
   bool editing_ = false;         // Guide tol
+  bool decl_editing_ = false;    // Mag decl
   LocationScreen location_;
   TimeScreen time_;
 };

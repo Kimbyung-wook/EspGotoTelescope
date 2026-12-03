@@ -4,10 +4,10 @@
 
 ```cpp
 #define SIMPLEGOTO_NAME    "SimpleGoTo"
-#define SIMPLEGOTO_VERSION "0.6.1"
+#define SIMPLEGOTO_VERSION "0.7.1"
 ```
 
-- 부팅 화면 첫 줄(`SimpleGoTo v0.6.1`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
+- 부팅 화면 첫 줄(`SimpleGoTo v0.7.1`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
 - PC 데모(`tools/ui_simulator/gui/web_bridge.py`)도 같은 파일을 읽어 보냅니다.
 
 ## 번호 규칙
@@ -20,6 +20,19 @@
 - 버전을 올리는 커밋은 메시지에 새 버전을 적습니다.
 
 ## 기록
+
+### 0.7.1 (2026-12-03)
+- 원격 UI 페이지: 다이얼을 왼쪽으로 옮기고 오른쪽에 `▲` / `OK` / `▼` 버튼(누르고 있으면 반복).
+
+### 0.7.0 (2026-12-03)
+- 방위(Yaw): 경통 광축의 진북 방위를 Roll/Pitch 필터와 **따로** 추정(`estimation/heading.h`). 고른 추정기의 Roll/Pitch로 기울기 보정한 지자기 방위 + 자이로 수직 성분, τ 2 s(정지 중 10 s). `Acc`는 지자기 방위 그대로. EKF는 Roll/Pitch만.
+- 3Status → Att.Estimator 배치 변경: 제목 `Att.Est.`와 `Static`/`Moving`, 추정기 목록 옆에 `Std.R/P/Y`(이동 sd), 아래에 Roll/Pitch/Yaw 값과 단위. Yaw를 못 구하면 까닭(`no mag`, `no mag cal`, `axis vertical`).
+- 원격 UI: 폴링을 5 ms 간격으로(빈 폴링이 `NET`을 부풀리던 것), 폰이 안 받으면 화면 전송을 건너뛰고 3초 지나면 끊음(라이브러리가 최대 5 s 기다리며 루프 전체를 멈추던 것).
+- OLED: 2초마다 설정 명령을 다시 보냄("화면 끄기" 없이라 깜빡이지 않음). Wi-Fi 송신 전류로 전원이 잠깐 떨어져 OLED가 리셋돼도 스스로 돌아옴.
+- 5Settings에 `Mag decl`(자편각, 0.1° 단위, ±30°).
+- 3Status → Accel/Gyro/Magneto 줄 이름을 `Raw`/`Calib`/`Bias`/`Scale`/`Std`/`Offs`로, 축은 6번째 칸부터, 값은 8칸.
+- 3Status → Magneto 맨 아래에 `Dip`(복각). 자세와 상관없이 일정하면 지자기 축이 맞음.
+- 지자기 축 매핑: AK09916 축(데이터시트상 가속도 X, −Y, −Z)을 몸체 축으로 바꾸는 `IMU_MAG_TO_BODY_*`를 `board_config.h`에 둠(지금 몸체 = −지자기, 모든 축). **매핑이 바뀌어 저장된 지자기 오프셋의 부호가 맞지 않으므로 4Calibration → Mag를 다시 해야 함.**
 
 ### 0.6.1 (2026-12-03)
 - 3Status 센서 화면을 GPS / Accel / Gyro / Magneto / Temp 순서로 다시 나눔. Accel·Gyro·Magneto는 원시값(`r`) 위, 보정값(`c`) 아래이고, 다이얼로 내리면 지금 쓰는 보정 계수(바이어스·배율·sd, 지자기 오프셋·배율)가 이어짐. Magneto 제목에 보정된 `|M|`.

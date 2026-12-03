@@ -70,7 +70,7 @@
 |---|---|---|
 | **DES-ATT-01** | 자세 추정기는 보정된 가속도(DES-CAL-05)와 보정된 자이로(DES-CAL-03)를 받습니다. Roll/Pitch는 상보필터(τ = 1 s)와 확장 칼만 필터(EKF, [ATTITUDE_EKF.md](ATTITUDE_EKF.md)) 둘 다 돌리고, 5Settings의 `Att filter`로 고른 쪽을 씁니다. EKF의 잡음은 보정에서 잰 표준편차(Gyro Bias sd, Accel 6-pos sd)입니다. RA 모터가 멈추고 경통이 가만히 있으면(정지 감지) 두 필터 모두 자이로 각속도를 0으로 보고 기울기를 더 길게 평균합니다. | REQ-ATT-01 |
 | **DES-ATT-02** | Yaw(방위)는 EKF에 넣습니다(2026-12-02 결정): 상태에 yaw를 더하고 자이로로 예측, 기울기 보정한 지자기 방위(DES-MAG-03)를 측정으로 갱신합니다. **지자기는 yaw만 추정합니다**: 지자기 측정은 yaw만 고치고 Roll/Pitch는 지금처럼 가속도로만 고쳐, 지자기 오차가 기울기로 새지 않게 합니다. 상보필터 쪽은 같은 방위를 CF로 합쳐 비교용으로 둡니다. | REQ-ATT-01, REQ-MAG-01 |
-| **DES-ATT-03** | Att.Estimator 화면에 Yaw를 추가합니다. Roll/Pitch는 CF와 EKF 값을 나란히 보여 줍니다. | REQ-ATT-01 |
+| **DES-ATT-03** | Att.Estimator 화면(2026-12-03 변경): 추정기 목록(CF, EKF, Acc)에서 다이얼로 쓰는 추정기를 고르고, 그 추정기의 Roll/Pitch/Yaw와 최근 5초 이동 표준편차를 보여 줍니다. 정지 감지 상태(`static`/`moving`)도 같이 봅니다. | REQ-ATT-01 |
 
 ### 3.4 지자기와 방위각 (MAG)
 
@@ -202,7 +202,7 @@
 | DES-LOC-05 | 구현(v0.3.0) | 순서는 GPS → 폰 시각 → 수동 시각(v0.3.1). 상태바 `P`, 출처 `PHN`. |
 | DES-ATT-01 | 있음 | CF와 EKF 둘 다(v0.5.0), 정지 감지는 RA 모터가 멈췄을 때만. IMU는 ±2 g, DLPF 6 Hz, 프레임 평균. |
 | DES-ATT-02, 03 | 없음 | 지자기 뒤. Yaw는 EKF에 넣기로 함(2026-12-02). |
-| DES-MAG-01 | 있음 (v0.6.0) | 구 맞춤 hard iron, 4Calibration → Mag. Mag/Temp에 보정된 `|M|`. |
+| DES-MAG-01 | 있음 (v0.6.0) | 구 맞춤 hard iron, 4Calibration → Mag. 3Status → Magneto에 보정된 `|M|`. |
 | DES-MAG-02~04 | 없음 | |
 | DES-AST-01 | 있음 | 계산은 "위치 출처와 시각 출처가 있는가"로 켭니다. |
 | DES-AST-02 | 있음 | J2000 좌표를 날짜로 세차 보정. 시계 위치는 맨눈으로 본 방향(극축 망원경은 6시간 돌려 읽음). |
@@ -218,5 +218,5 @@
 | DES-PA-02, 04 | 일부 | 고도만. `dAZ`는 `--- no mag`, OK 판정도 고도만 봅니다. |
 | DES-CFG-01~06 | 있음 | 설정 화면에 자편각만 없습니다(DES-MAG-02). 수동 위치를 넣었는지 나타내는 `manual_set`을 형식 끝에 더했습니다(형식 버전 1 유지, 이전 이미지는 0으로 읽힘). |
 | DES-CAL-01~07 | 있음 | 지자기 보정(DES-MAG-01)은 없습니다. 가속도 자세 판정의 "나머지 축이 작다"는 0.35 g로 정했습니다. 안내는 화면 값 기준(`Ax +9.8`), Apply 때 잡음 sd도 저장(EKF용, v0.5.0). 책상에서 실물 보정 완료(2026-12-02). |
-| DES-UI-01 | 있음 | 4Calibration에 Mag가 아직 없습니다. 3Status 하위는 GPS, RawAcc/Gyro, Calib.Acc/Gyro, Mag/Temp, IMU Calib, Att.Estimator, Health. |
+| DES-UI-01 | 있음 | 3Status 하위는 GPS, Accel, Gyro, Magneto(각각 원시값·보정값·보정 계수를 스크롤), Temp, Att.Estimator, Health. |
 | DES-UI-02 | 있음 | |

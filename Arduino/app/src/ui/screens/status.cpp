@@ -16,56 +16,102 @@ void GpsStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   f.set(7, " %c %12.8f DEG", t.gps.lon_hemi, t.gps.longitude);
 }
 
-void AccGyroScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  const ImuData& d = calibrated_ ? ctx.tel.imu.corr : ctx.tel.imu.raw;
-  renderTitle(f);
-  f.set(2, "Ax    %10.5f mpss", d.ax);
-  f.set(3, "Ay    %10.5f mpss", d.ay);
-  f.set(4, "Az    %10.5f mpss", d.az);
-  f.set(5, "Wx    %10.5f dps",  d.wx);
-  f.set(6, "Wy    %10.5f dps",  d.wy);
-  f.set(7, "Wz    %10.5f dps",  d.wz);
+void SensorScreen::onRotate(int delta, UiContext& /*ctx*/) {
+  const int last = lines() - ROWS;
+  top_ += delta;
+  if (top_ > last) top_ = last;
+  if (top_ < 0) top_ = 0;
 }
 
-void MagTempScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  const ImuData& d = ctx.tel.imu.raw;
-  renderTitle(f);
-  f.set(2, "Mx   %10.5f uT", d.mx);
-  f.set(3, "My   %10.5f uT", d.my);
-  f.set(4, "Mz   %10.5f uT", d.mz);
-  f.set(5, "Temp %10.5f 'c ", d.temperature);
-  // calibrated field strength: stays the same while the tube turns when the
-  // hard iron offset is right (4Calibration > Mag)
-  const ImuData& c = ctx.tel.imu.corr;
-  f.set(6, "|M|  %10.5f uT", sqrt(c.mx * c.mx + c.my * c.my + c.mz * c.mz));
-  f.blank(7);
+void SensorScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
+  const ImuData& r = ctx.tel.imu.raw;
+  const ImuData& c = ctx.tel.imu.corr;   // calibration applied (4Calibration)
+  const config::Settings& cfg = ctx.state.cfg;
+  // groups of three axes: values, prefix, format of the number
+  struct Group { float v[3]; const char* tag; bool sign; };
+  Group g[5];
+  int groups = 0;
+  char name;
+  const char* unit;
+  auto add = [&](const char* tag, bool sign, float x, float y, float z) {
+    g[groups].v[0] = x; g[groups].v[1] = y; g[groups].v[2] = z;
+    g[groups].tag = tag; g[groups].sign = sign; groups++;
+  };
+  switch (kind_) {
+    case ACCEL:
+      name = 'A'; unit = "mpss";
+      add("r", true, r.ax, r.ay, r.az);
+      add("c", true, c.ax, c.ay, c.az);
+      add("b", true, cfg.accel_bias[0], cfg.accel_bias[1], cfg.accel_bias[2]);
+      add("s", false, cfg.accel_scale[0], cfg.accel_scale[1], cfg.accel_scale[2]);
+      add("sd", false, cfg.accel_sd[0], cfg.accel_sd[1], cfg.accel_sd[2]);
+      break;
+    case GYRO:
+      name = 'W'; unit = "dps";
+      add("r", true, r.wx, r.wy, r.wz);
+      add("c", true, c.wx, c.wy, c.wz);
+      add("b", true, cfg.gyro_bias[0], cfg.gyro_bias[1], cfg.gyro_bias[2]);
+      add("sd", false, cfg.gyro_sd[0], cfg.gyro_sd[1], cfg.gyro_sd[2]);
+      break;
+    default:
+      name = 'M'; unit = "uT";
+      add("r", true, r.mx, r.my, r.mz);
+      add("c", true, c.mx, c.my, c.mz);
+      add("o", true, cfg.mag_offset[0], cfg.mag_offset[1], cfg.mag_offset[2]);
+      add("s", false, cfg.mag_scale[0], cfg.mag_scale[1], cfg.mag_scale[2]);
+      break;
+  }
+  if (kind_ == MAG)   // calibrated field strength: the same every way when the offset is right
+    f.set(1, "*%-8s|M|%8.3f", title_, sqrt(c.mx * c.mx + c.my * c.my + c.mz * c.mz));
+  else
+    renderTitle(f);
+  for (int row = 0; row < ROWS; row++) {
+    const int n = top_ + row;
+    if (n >= groups * 3) { f.blank(2 + row, 2 + row); continue; }
+    const Group& k = g[n / 3];
+    const int i = n % 3;
+    const bool scale = k.tag[0] == 's' && k.tag[1] == 0;    // a ratio, no unit
+    char tag[6];
+    snprintf(tag, sizeof(tag), "%s%c%c", k.tag, name, "xyz"[i]);
+    if (scale)       f.set(2 + row, "%-4s %9.5f", tag, k.v[i]);
+    else if (k.sign) f.set(2 + row, "%-3s %+10.5f %s", tag, k.v[i], unit);
+    else             f.set(2 + row, "%-4s %9.5f %s", tag, k.v[i], unit);
+  }
 }
 
-void ImuCalibStatusScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  const UiState& s = ctx.state;
+void TempScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   renderTitle(f);
-  f.set(2, "Ax b%+8.4f s%6.4f", s.cfg.accel_bias[0], s.cfg.accel_scale[0]);
-  f.set(3, "Ay b%+8.4f s%6.4f", s.cfg.accel_bias[1], s.cfg.accel_scale[1]);
-  f.set(4, "Az b%+8.4f s%6.4f", s.cfg.accel_bias[2], s.cfg.accel_scale[2]);
-  f.set(5, "bWx  %10.5f dps",  s.cfg.gyro_bias[0]);
-  f.set(6, "bWy  %10.5f dps",  s.cfg.gyro_bias[1]);
-  f.set(7, "bWz  %10.5f dps",  s.cfg.gyro_bias[2]);
+  f.set(2, "Temp %10.5f 'c ", ctx.tel.imu.raw.temperature);
+  f.blank(3, 7);
 }
 
-void AttEstScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
-  // Roll and pitch [deg] of both filters side by side ('*' = the one in use,
-  // Settings > Att filter), tilt from gravity only, the EKF 1 sigma, gyro rates;
-  // header "still" while StillDetector holds (motor stopped, tube at rest)
+void AttEstScreen::onRotate(int delta, UiContext& ctx) {
+  int f = ctx.state.cfg.att_filter + delta;     // stops at the first and the last
+  if (f < 0) f = 0;
+  if (f >= config::ATT_FILTER_COUNT) f = config::ATT_FILTER_COUNT - 1;
+  ctx.state.cfg.att_filter = (uint8_t)f;
+}
+
+void AttEstScreen::onClick(ScreenManager& mgr, UiContext& ctx) {
+  if (ctx.state.cfg.att_filter != entered_with_) ctx.state.settings_save_request = true;
+  mgr.pop();
+}
+
+void AttEstScreen::render(Frame& f, const UiContext& ctx, char blink) {
   const ImuState& m = ctx.tel.imu;
-  const bool ekf = ctx.state.cfg.att_filter == config::ATT_FILTER_EKF;
-  char r[12], p[12];
+  const int sel = ctx.state.cfg.att_filter;
+  static const char* const NAMES[config::ATT_FILTER_COUNT] = {"CF", "EKF", "Acc"};
   renderTitle(f);
-  f.set(2, m.still ? "still   roll    pitch" : "moving  roll    pitch");
-  f.set(3, "%cCF %s %s", ekf ? ' ' : '*', fit8(r, m.roll_cf_deg), fit8(p, m.pitch_cf_deg));
-  f.set(4, "%cEKF%s %s", ekf ? '*' : ' ', fit8(r, m.roll_ekf_deg), fit8(p, m.pitch_ekf_deg));
-  f.set(5, " Acc%s %s", fit8(r, m.roll_acc_deg), fit8(p, m.pitch_acc_deg));
-  f.set(6, " sd %s %s", fit8(r, m.roll_ekf_sd_deg), fit8(p, m.pitch_ekf_sd_deg));
-  f.set(7, "W%+6.2f%+6.2f%+6.2f", clampAbs(m.corr.wx, 99.99f), clampAbs(m.corr.wy, 99.99f), clampAbs(m.corr.wz, 99.99f));
+  for (int i = 0; i < config::ATT_FILTER_COUNT; i++) {
+    const char mark = i == sel ? blink : ' ';
+    if (i == 0) f.set(2 + i, "%c%-13s%7s", mark, NAMES[i], m.still ? "static" : "moving");
+    else        f.set(2 + i, "%c%s", mark, NAMES[i]);
+  }
+  // value of the estimator in use, moving sd on the left (ATT_STD_FRAMES frames)
+  char v[12];
+  f.set(5, "R sd%6.4f %s", clampAbs(m.roll_std_deg, 9.9999f), fit8(v, m.roll_est_deg));
+  f.set(6, "P sd%6.4f %s", clampAbs(m.pitch_std_deg, 9.9999f), fit8(v, m.pitch_est_deg));
+  f.set(7, "Y sd   ---      ---");   // yaw: not estimated yet (DES-ATT-02, magnetometer)
 }
 
 void I2cScanScreen::onRotate(int delta, UiContext& ctx) {
@@ -99,11 +145,12 @@ void I2cScanScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
 void HealthScreen::render(Frame& f, const UiContext& ctx, char /*blink*/) {
   const Telemetry& t = ctx.tel;
   renderTitle(f);
-  f.set(2, "Loop %6lu/%5.1fHz", t.health.loop_us, t.health.loop_hz);
-  f.set(3, "MAIN %6lu", t.health.main_us);
+  // set rate, and the rate measured over the last 10 s
+  f.set(2, "Hz%5.1f avg10s%6.2f", clampAbs(t.health.loop_hz, 999.9f), clampAbs(t.health.loop_hz_avg, 999.99f));
+  f.set(3, "MAIN %6lu LP %6lu", t.health.main_us, t.health.loop_us);
   f.set(4, "DISP %6lu", t.health.disp_us);
   f.set(5, "GPS  %6lu", t.health.gps_us);
-  f.set(6, "IMU  %6lu", t.health.imu_us);
+  f.set(6, "IMU  %6lu NET %5lu", t.health.imu_us, t.health.net_us > 99999UL ? 99999UL : t.health.net_us);
   f.set(7, "EST  %6lu AST %5lu", t.health.est_us, t.health.astro_us);
 }
 

@@ -175,8 +175,8 @@ void test_gps_screen_shows_sensor_values() {
          "\"minute\":5,\"seconds\":7,\"milliseconds\":450,\"lat\":-33.5,\"lon\":-70.25,"
          "\"fix\":2,\"sats\":11}}");
   openMain(s, 2);
-  EXPECT_SCREEN(s, {"*3Status", "?GPS", " RawAcc/Gyro", " Calib.Acc/Gyro", " Mag/Temp",
-                    " IMU Calib", " Att.Estimator"});
+  EXPECT_SCREEN(s, {"*3Status", "?GPS", " Accel", " Gyro", " Magneto",
+                    " Temp", " Att.Estimator"});
   s.click();
   EXPECT_LINE(s, 0, "T 21: 5: 7.4 V 12.60");
   EXPECT_SCREEN(s, {"*GPS", "Date: 2026/03/09", "Time:   21:05:07.450", " DGPS Sat 11",
@@ -245,27 +245,34 @@ void test_imu_screens() {
   s.rotate(1);
   s.click();
   // Firmware math is single-precision float: asinf(0.5) -> 30.00001 deg below.
-  EXPECT_SCREEN(s, {"*RawAcc/Gyro", "Ax      -4.90333 mpss", "Ay       0.00000 mpss",
-                    "Az       8.49281 mpss", "Wx       1.25000 dps", "Wy      -0.50000 dps",
-                    "Wz      15.00000 dps"});
+  EXPECT_SCREEN(s, {"*Accel", "rAx   -4.90333 mpss", "rAy   +0.00000 mpss",
+                    "rAz   +8.49281 mpss", "cAx   -4.90333 mpss", "cAy   +0.00000 mpss",
+                    "cAz   +8.49281 mpss"});   // no calibration yet: same values
   s.click();
   s.rotate(1);
   s.click();
-  EXPECT_LINE(s, 1, "*Calib.Acc/Gyro");   // no calibration yet: same values
-  EXPECT_LINE(s, 5, "Wx       1.25000 dps");
+  EXPECT_SCREEN(s, {"*Gyro", "rWx   +1.25000 dps", "rWy   -0.50000 dps", "rWz  +15.00000 dps",
+                    "cWx   +1.25000 dps", "cWy   -0.50000 dps", "cWz  +15.00000 dps"});
   s.click();
   s.rotate(1);
   s.click();
-  EXPECT_SCREEN(s, {"*Mag/Temp", "Mx      0.00000 uT", "My    -30.00000 uT",
-                    "Mz    -40.00000 uT", "Temp   25.50000 'c ", "|M|    50.00000 uT", " "});
+  EXPECT_SCREEN(s, {"*Magneto |M|  50.000", "rMx   +0.00000 uT", "rMy  -30.00000 uT",
+                    "rMz  -40.00000 uT", "cMx   +0.00000 uT", "cMy  -30.00000 uT",
+                    "cMz  -40.00000 uT"});
   s.click();
-  s.rotate(2);
+  s.rotate(1);
   s.click();
-  // estimator output is checked in test_att_estimator_*; here the raw rows
+  EXPECT_SCREEN(s, {"*Temp", "Temp   25.50000 'c ", " ", " ", " ", " ", " "});
+  s.click();
+  s.rotate(1);
+  s.click();
+  // estimator output is checked in test_att_estimator_*
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 2, "moving  roll    pitch");   // gyro 15 deg/s
-  EXPECT_LINE(s, 5, " Acc+0.00000 +30.0000");
-  EXPECT_LINE(s, 7, "W +1.25 -0.50+15.00");
+  EXPECT_LINE(s, 2, "-CF            moving");   // gyro 15 deg/s
+  s.rotate(2);                                   // Acc: the tilt from gravity alone
+  s.tick(1);                                     // in use from the next frame, new sd window
+  EXPECT_LINE(s, 6, "P sd0.0000 +30.0000");
+  EXPECT_LINE(s, 7, "Y sd   ---      ---");
 }
 
 // Moon from src/astro: default GPS 2026-11-21 12:00:00 UT, Seoul (host values of targetState)
@@ -310,57 +317,77 @@ void test_gyro_bias_calibration() {
   s.rotate(3);
   s.click();                 // Back
   openMain(s, 2);
-  s.rotate(4);
-  s.click();                 // IMU Calib shows the new bias
-  EXPECT_LINE(s, 1, "*IMU Calib");
-  EXPECT_LINE(s, 6, "bWy    -0.25000 dps");
+  s.rotate(2);
+  s.click();                 // Gyro: scroll down to the new bias
+  EXPECT_LINE(s, 1, "*Gyro");
+  s.rotate(6);
+  EXPECT_LINE(s, 3, "bWy   -0.25000 dps");
 }
 
-// Att.Estimator rows "*CF +12.3456 -1.23456": roll in columns 4..11, pitch 13..20
-double rollOf(const char* line)  { return std::atof(line + 4); }
-double pitchOf(const char* line) { return std::atof(line + 13); }
+// Att.Estimator rows "R sd0.0012 +1.50000": the value from column 11
+double valueOf(const char* line) { return std::atof(line + 11); }
 
 void openAttEst(Sim& s) { openMain(s, 2); s.rotate(5); s.click(); }
 
 // The complementary filter (tau 1 s) starts at the first accelerometer tilt
 // and then follows a tilt step with a 1 s time constant (the step ends still
-// mode: the accelerometer turned by more than STILL_TILT_DEG). The EKF (no gyro
-// motion, accelerometer noise far below the step) moves to the new tilt
-// within a few frames.
+// mode: the accelerometer turned by more than STILL_TILT_DEG).
 void test_att_estimator_converges() {
   Sim s;
   s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0,\"wy\":0,\"wz\":0}}");
   s.boot();
   openAttEst(s);
   EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 3, "*CF +0.00000 +0.00000");   // level; '*' = in use (default)
-  EXPECT_LINE(s, 4, " EKF+0.00000 +0.00000");
+  EXPECT_LINE(s, 5, "R sd0.0000 +0.00000");   // CF (default), level
+  EXPECT_LINE(s, 6, "P sd0.0000 +0.00000");
   s.send("{\"type\":\"sensors\",\"imu\":{\"ax\":-4.903325,\"az\":8.492806}}");
   s.tick(1);
-  EXPECT_LINE(s, 5, " Acc+0.00000 +30.0000");
-  double first = pitchOf(s.line(3));
+  double first = valueOf(s.line(6));
   CHECK(std::fabs(first - 30.0 * (1.0 - std::exp(-0.1))) < 0.05);   // one step
   s.tick(10);    // 1 s: ~63 %
-  double one_tau = pitchOf(s.line(3));
+  double one_tau = valueOf(s.line(6));
   CHECK(one_tau > 17.0 && one_tau < 22.0);
-  CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.5);   // EKF already there
   // At rest again (motor stopped): still mode, the CF averages over 10 s from here
-  EXPECT_LINE(s, 2, "still   roll    pitch");
+  EXPECT_LINE(s, 2, ">CF            static");
   s.tick(800);   // 80 s
-  CHECK(std::fabs(pitchOf(s.line(3)) - 30.0) < 0.01);
-  CHECK(std::fabs(rollOf(s.line(3))) < 0.01);
-  CHECK(std::fabs(pitchOf(s.line(4)) - 30.0) < 0.05);
-  CHECK(std::fabs(rollOf(s.line(4))) < 0.01);
-  CHECK(pitchOf(s.line(6)) > 0.0 && pitchOf(s.line(6)) < 0.5);   // EKF 1 sigma
+  CHECK(std::fabs(valueOf(s.line(6)) - 30.0) < 0.01);
+  CHECK(std::fabs(valueOf(s.line(5))) < 0.01);
+  CHECK(std::atof(s.line(6) + 4) < 0.005);       // settled: little spread over the last 5 s
 }
 
-// After the gyro bias calibration, the estimator rows show bias-free rates.
+// The EKF (no gyro motion, accelerometer noise far below the step) moves to
+// the new tilt within a few frames; picked with the dial on Att.Estimator.
+void test_att_estimator_ekf_follows_quickly() {
+  Sim s;
+  s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0,\"wy\":0,\"wz\":0}}");
+  s.boot();
+  openAttEst(s);
+  s.rotate(1);                                   // EKF
+  CHECK(std::strcmp(s.line(3) + 1, "EKF") == 0 && s.line(3)[0] != ' ');
+  s.tick(5);                                     // level for a while first
+  s.send("{\"type\":\"sensors\",\"imu\":{\"ax\":-4.903325,\"az\":8.492806}}");
+  s.tick(11);
+  CHECK(std::fabs(valueOf(s.line(6)) - 30.0) < 0.5);
+  CHECK(std::atof(s.line(6) + 4) > 1.0);         // the step shows in the moving sd
+  s.tick(800);
+  CHECK(std::fabs(valueOf(s.line(6)) - 30.0) < 0.05);
+  CHECK(std::fabs(valueOf(s.line(5))) < 0.01);
+  s.click();                                     // leave: EKF saved as the one in use
+  s.tick();
+  s.send("{\"type\":\"reset\"}");
+  s.tick();
+  s.boot();
+  openAttEst(s);
+  CHECK(s.line(3)[0] != ' ' && s.line(2)[0] == ' ');
+}
+
+// After the gyro bias calibration, the Gyro screen shows bias-free rates.
 void test_att_estimator_uses_gyro_bias() {
   Sim s;
   s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0.5,\"wy\":-0.25,\"wz\":0.125}}");
   s.boot();
-  openAttEst(s);
-  CHECK(std::strncmp(s.line(7), "W +0.50 -0.25", 13) == 0);   // no bias yet
+  openMain(s, 2); s.rotate(2); s.click();        // Gyro
+  EXPECT_LINE(s, 5, "cWx   +0.50000 dps");      // no bias yet
   s.click();
   s.rotate(10); s.click();   // Back
   openMain(s, 3);
@@ -369,12 +396,12 @@ void test_att_estimator_uses_gyro_bias() {
   EXPECT_LINE(s, 2, "Apply?  new      old");
   s.click();
   s.rotate(3); s.click();    // Back
-  openAttEst(s);
-  EXPECT_LINE(s, 1, "*Att.Estimator");
-  EXPECT_LINE(s, 7, "W +0.00 +0.00 +0.00");
+  openMain(s, 2); s.rotate(2); s.click();
+  EXPECT_LINE(s, 5, "cWx   +0.00000 dps");
+  EXPECT_LINE(s, 6, "cWy   +0.00000 dps");
 }
 
-// Still detection: the tube at rest with the RA motor stopped shows "still"
+// Still detection: the tube at rest with the RA motor stopped shows "static"
 // after 1 s; with the motor running (tracking, RRcmd) it never does, even
 // though the gyro reads nothing.
 void test_att_estimator_still_only_with_motor_stopped() {
@@ -382,12 +409,12 @@ void test_att_estimator_still_only_with_motor_stopped() {
   s.send("{\"type\":\"sensors\",\"imu\":{\"wx\":0,\"wy\":0,\"wz\":0}}");
   s.boot();
   openAttEst(s);
-  EXPECT_LINE(s, 2, "moving  roll    pitch");
+  CHECK(std::strcmp(s.line(2) + 1, "CF            moving") == 0);
   s.tick(10);
-  EXPECT_LINE(s, 2, "still   roll    pitch");
+  CHECK(std::strcmp(s.line(2) + 1, "CF            static") == 0);
   s.send("{\"type\":\"sensors\",\"imu\":{\"wz\":1.0}}");
   s.tick(1);
-  EXPECT_LINE(s, 2, "moving  roll    pitch");
+  CHECK(std::strcmp(s.line(2) + 1, "CF            moving") == 0);
   s.send("{\"type\":\"sensors\",\"imu\":{\"wz\":0}}");
   s.click();
   s.rotate(10); s.click();   // Back
@@ -395,7 +422,7 @@ void test_att_estimator_still_only_with_motor_stopped() {
   CHECK(s.motor().pwm == 40);
   openAttEst(s);
   s.tick(30);
-  EXPECT_LINE(s, 2, "moving  roll    pitch");
+  CHECK(std::strcmp(s.line(2) + 1, "CF            moving") == 0);
 }
 
 // DES-PA: the tube altitude against the latitude; the motor is stopped meanwhile.
@@ -507,8 +534,9 @@ void test_sleep_and_health() {
   openMain(s, 2);
   s.rotate(6);
   s.click();
-  EXPECT_SCREEN(s, {"*Health", "Loop 100000/ 10.0Hz", "MAIN  24300", "DISP  21800",
-                    "GPS     650", "IMU    1250", "EST     180 AST  4000"});
+  // set rate and the measured 10 s average; LP = whole loop, NET = remote UI
+  EXPECT_SCREEN(s, {"*Health", "Hz 10.0 avg10s  9.98", "MAIN  24300 LP 100000", "DISP  21800",
+                    "GPS     650", "IMU    1250 NET   900", "EST     180 AST  4000"});
 }
 
 // I2C Scan: the simulator answers like the board (OLED 0x3C, ICM20948 0x69)
@@ -575,7 +603,7 @@ int main() {
     T(test_gps_screen_shows_sensor_values), T(test_last_gps_fix_is_kept), T(test_last_gps_needs_good_hdop),
     T(test_imu_screens),
     T(test_moon_target), T(test_gyro_bias_calibration),
-    T(test_att_estimator_converges), T(test_att_estimator_uses_gyro_bias),
+    T(test_att_estimator_converges), T(test_att_estimator_ekf_follows_quickly), T(test_att_estimator_uses_gyro_bias),
     T(test_att_estimator_still_only_with_motor_stopped), T(test_polar_align),
     T(test_target_tracking), T(test_settings_survive_reset), T(test_sleep_and_health), T(test_i2c_scan),
     T(test_phone_time_power_and_wifi), T(test_protocol_messages),

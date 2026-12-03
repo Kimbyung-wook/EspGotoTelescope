@@ -29,10 +29,10 @@ private:
   PolarAlignScreen     polar_align_;
   // Status
   GpsStatusScreen      gps_;
-  AccGyroScreen        acc_gyro_raw_;    // sensor values
-  AccGyroScreen        acc_gyro_corr_;   // bias (and accel scale) removed
-  MagTempScreen        mag_temp_;
-  ImuCalibStatusScreen imu_calib_status_;
+  SensorScreen         accel_;           // raw above, calibrated below
+  SensorScreen         gyro_;
+  SensorScreen         magneto_;
+  TempScreen           temp_;
   AttEstScreen         att_est_;
   HealthScreen         health_;
   I2cScanScreen        i2c_scan_;

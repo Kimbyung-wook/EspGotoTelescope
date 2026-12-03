@@ -4,10 +4,10 @@
 
 ```cpp
 #define SIMPLEGOTO_NAME    "SimpleGoTo"
-#define SIMPLEGOTO_VERSION "0.6.0"
+#define SIMPLEGOTO_VERSION "0.6.1"
 ```
 
-- 부팅 화면 첫 줄(`SimpleGoTo v0.6.0`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
+- 부팅 화면 첫 줄(`SimpleGoTo v0.6.1`)과 폰 원격 UI 페이지 맨 위에 나옵니다(접속 인사 `hello`의 `name`, `version`).
 - PC 데모(`tools/ui_simulator/gui/web_bridge.py`)도 같은 파일을 읽어 보냅니다.
 
 ## 번호 규칙
@@ -20,6 +20,13 @@
 - 버전을 올리는 커밋은 메시지에 새 버전을 적습니다.
 
 ## 기록
+
+### 0.6.1 (2026-12-03)
+- 3Status 센서 화면을 GPS / Accel / Gyro / Magneto / Temp 순서로 다시 나눔. Accel·Gyro·Magneto는 원시값(`r`) 위, 보정값(`c`) 아래이고, 다이얼로 내리면 지금 쓰는 보정 계수(바이어스·배율·sd, 지자기 오프셋·배율)가 이어짐. Magneto 제목에 보정된 `|M|`.
+- `IMU Calib` 화면은 없앰(보정 계수는 각 센서 화면에서 봄).
+- Att.Estimator: 추정기 목록(CF/EKF/Acc)에서 다이얼로 쓰는 추정기를 바로 고름(나갈 때 바뀌었으면 저장). 고른 추정기의 Roll/Pitch와 최근 5초 이동 sd, `static`/`moving`. Yaw 줄은 방위 추정 전까지 `---`. 설정 `att_filter`에 `Acc`(중력만) 추가.
+- Health: 2번째 줄에 설정 주기와 실제로 잰 10초 평균 주기, `NET`(원격 UI 시간, 화면 전송 + HTTP/WebSocket 처리), `LP`(루프 전체).
+- 실물: 원격 UI 접속 확인, 지자기 구 맞춤 R 49.6 µT, rms 3.3 µT.
 
 ### 0.6.0 (2026-12-02)
 - 지자기 보정(4Calibration → Mag): 구 맞춤(오프셋 3 + 자기장 크기)으로 hard iron 오프셋을 구함. 돌리는 동안 정규방정식만 누적, 세 축 30 µT 넘게 돌려야 `Done`, 결과 화면에 새 값·쓰던 값과 R, rms. Apply는 축 배율을 1로.

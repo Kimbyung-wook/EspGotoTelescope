@@ -162,24 +162,36 @@ TEST(ui_every_menu_item_opens_and_returns_to_same_item) {
   }
 }
 
-// RawAcc/Gyro shows the sensor values, Calib.Acc/Gyro the ones with the
-// calibration applied (gyro bias, accel bias and scale)
+// Accel, Gyro, Magneto: raw values above (r), calibrated below (c); Temp alone
 TEST(ui_raw_and_calibrated_acc_gyro) {
   UiFixture u;
   Telemetry& t = u.ctx.tel;
   t.imu.raw.ax = 0.25f; t.imu.raw.wx = 1.5f;
   t.imu.corr = t.imu.raw;
   t.imu.corr.ax = 0.05f; t.imu.corr.wx = -0.25f;
+  t.imu.raw.mx = 30.0f; t.imu.raw.my = 4.0f;
+  t.imu.corr.mx = 3.0f; t.imu.corr.my = 4.0f; t.imu.corr.mz = 0.0f;
+  t.imu.raw.temperature = 18.5f;
   u.open(2);
   u.step(1); u.click();
-  CHECK_STR(u.f.lines[1], "*RawAcc/Gyro");
-  CHECK_STR(u.f.lines[2], "Ax       0.25000 mpss");
-  CHECK_STR(u.f.lines[5], "Wx       1.50000 dps");
+  CHECK_STR(u.f.lines[1], "*Accel");
+  CHECK_STR(u.f.lines[2], "rAx   +0.25000 mpss");
+  CHECK_STR(u.f.lines[5], "cAx   +0.05000 mpss");
+  CHECK_STR(u.f.lines[7], "cAz   +0.00000 mpss");
   u.click();
   u.step(1); u.click();
-  CHECK_STR(u.f.lines[1], "*Calib.Acc/Gyro");
-  CHECK_STR(u.f.lines[2], "Ax       0.05000 mpss");
-  CHECK_STR(u.f.lines[5], "Wx      -0.25000 dps");
+  CHECK_STR(u.f.lines[1], "*Gyro");
+  CHECK_STR(u.f.lines[2], "rWx   +1.50000 dps");
+  CHECK_STR(u.f.lines[5], "cWx   -0.25000 dps");
+  u.click();
+  u.step(1); u.click();
+  CHECK_STR(u.f.lines[1], "*Magneto |M|   5.000");   // calibrated field strength
+  CHECK_STR(u.f.lines[2], "rMx  +30.00000 uT");
+  CHECK_STR(u.f.lines[5], "cMx   +3.00000 uT");
+  u.click();
+  u.step(1); u.click();
+  CHECK_STR(u.f.lines[1], "*Temp");
+  CHECK_STR(u.f.lines[2], "Temp   18.50000 'c ");
 }
 
 // Att.Estimator: both filters side by side, '*' on the one Settings chose
@@ -215,31 +227,39 @@ TEST(ui_i2c_scan_names_known_devices) {
   CHECK(!u.ctx.state.i2c_scan_open);
 }
 
-TEST(ui_att_estimator_compares_both_filters) {
+// Att.Estimator: the dial picks the estimator in use (saved on leaving if changed);
+// roll/pitch of that one with their moving sd; yaw not estimated yet
+TEST(ui_att_estimator_picks_the_estimator) {
   UiFixture u;
   ImuState& m = u.ctx.tel.imu;
-  m.roll_cf_deg = 1.5f; m.pitch_cf_deg = -30.25f;
-  m.roll_ekf_deg = 1.25f; m.pitch_ekf_deg = -30.0f;
-  m.roll_acc_deg = 1.0f; m.pitch_acc_deg = -29.75f;
-  m.roll_ekf_sd_deg = 0.05f; m.pitch_ekf_sd_deg = 0.0625f;
-  m.corr.wx = 0.5f; m.corr.wy = -0.25f; m.corr.wz = 12.0f;
+  m.roll_est_deg = 1.5f; m.pitch_est_deg = -30.25f;
+  m.roll_std_deg = 0.0012f; m.pitch_std_deg = 0.25f;
   u.open(2);
   u.step(5); u.click();
   CHECK_STR(u.f.lines[1], "*Att.Estimator");
-  CHECK_STR(u.f.lines[2], "moving  roll    pitch");
+  CHECK_STR(u.f.lines[2] + 1, "CF            moving");
+  CHECK(u.cursorAt(2) != ' ');                   // CF in use (default)
+  CHECK_STR(u.f.lines[3], " EKF");
+  CHECK_STR(u.f.lines[4], " Acc");
+  CHECK_STR(u.f.lines[5], "R sd0.0012 +1.50000");
+  CHECK_STR(u.f.lines[6], "P sd0.2500 -30.2500");
+  CHECK_STR(u.f.lines[7], "Y sd   ---      ---");
   m.still = true;
   u.step();
-  CHECK_STR(u.f.lines[2], "still   roll    pitch");
-  m.still = false;
-  CHECK_STR(u.f.lines[3], "*CF +1.50000 -30.2500");
-  CHECK_STR(u.f.lines[4], " EKF+1.25000 -30.0000");
-  CHECK_STR(u.f.lines[5], " Acc+1.00000 -29.7500");
-  CHECK_STR(u.f.lines[6], " sd +0.05000 +0.06250");
-  CHECK_STR(u.f.lines[7], "W +0.50 -0.25+12.00");
-  u.ctx.state.cfg.att_filter = config::ATT_FILTER_EKF;
-  u.step();
-  CHECK_STR(u.f.lines[3], " CF +1.50000 -30.2500");
-  CHECK_STR(u.f.lines[4], "*EKF+1.25000 -30.0000");
+  CHECK_STR(u.f.lines[2] + 1, "CF            static");
+  u.step(1);                                     // EKF in use
+  CHECK(u.ctx.state.cfg.att_filter == config::ATT_FILTER_EKF);
+  CHECK(u.cursorAt(3) != ' ' && u.cursorAt(2) == ' ');
+  u.step(5);                                     // stops at the last (Acc)
+  CHECK(u.ctx.state.cfg.att_filter == config::ATT_FILTER_ACC);
+  CHECK(!u.ctx.state.settings_save_request);     // not yet
+  u.click();                                     // leave: changed, so saved
+  CHECK(u.ui.manager().depth() == 2);
+  CHECK(u.ctx.state.settings_save_request);
+  u.ctx.state.settings_save_request = false;
+  u.click();                                     // open again, leave unchanged: no save
+  u.click();
+  CHECK(!u.ctx.state.settings_save_request);
 }
 
 TEST(ui_status_menu_and_info_screens) {
@@ -251,8 +271,10 @@ TEST(ui_status_menu_and_info_screens) {
   u.open(2);
   CHECK_STR(u.f.lines[1], "*3Status");
   CHECK_STR(u.f.lines[2] + 1, "GPS");
-  CHECK_STR(u.f.lines[3] + 1, "RawAcc/Gyro");
-  CHECK_STR(u.f.lines[4] + 1, "Calib.Acc/Gyro");
+  CHECK_STR(u.f.lines[3] + 1, "Accel");
+  CHECK_STR(u.f.lines[4] + 1, "Gyro");
+  CHECK_STR(u.f.lines[5] + 1, "Magneto");
+  CHECK_STR(u.f.lines[6] + 1, "Temp");
   CHECK_STR(u.f.lines[7] + 1, "Att.Estimator");
   u.click();                                     // GPS
   CHECK_STR(u.f.lines[1], "*GPS");
@@ -271,13 +293,26 @@ TEST(ui_status_menu_and_info_screens) {
   u.step(4);                                     // info screens ignore the dial
   u.click();
   CHECK(u.ui.manager().depth() == 2);
-  u.step(4); u.click();                          // IMU Calib
+  // Accel: the dial scrolls on to the calibration in use (bias, scale, sd)
   u.ctx.state.cfg.accel_bias[0] = 0.125f; u.ctx.state.cfg.accel_scale[0] = 1.01f;
-  u.step();
-  CHECK_STR(u.f.lines[1], "*IMU Calib");
-  CHECK_STR(u.f.lines[2], "Ax b +0.1250 s1.0100");
+  u.ctx.state.cfg.accel_sd[2] = 0.0125f;
+  u.step(1); u.click();
+  CHECK_STR(u.f.lines[1], "*Accel");
+  u.step(6);
+  CHECK_STR(u.f.lines[2], "bAx   +0.12500 mpss");
+  CHECK_STR(u.f.lines[5], "sAx    1.01000");
+  u.step(20);                                    // stops at the last row
+  CHECK_STR(u.f.lines[7], "sdAz   0.01250 mpss");
+  CHECK_STR(u.f.lines[2], "sAx    1.01000");
   u.click();
   CHECK(u.ui.manager().depth() == 2);
+  // Magneto: offset and scale under the values
+  u.ctx.state.cfg.mag_offset[1] = -30.0f;
+  u.step(2); u.click();
+  u.step(6);
+  CHECK_STR(u.f.lines[3], "oMy  -30.00000 uT");
+  CHECK_STR(u.f.lines[7], "sMz    1.00000");
+  u.click();
 }
 
 /************************************/
@@ -789,6 +824,8 @@ TEST(ui_lines_never_overflow) {
   t.imu.raw.ax = -156.9f; t.imu.raw.wx = -999.0f; t.imu.raw.mx = -4800.0f; t.imu.raw.temperature = -40.0f;
   t.imu.corr = t.imu.raw;
   t.imu.roll_acc_deg = -180.0f; t.imu.pitch_acc_deg = -90.0f; t.imu.roll_est_deg = -180.0f; t.imu.pitch_est_deg = -90.0f;
+  t.health.loop_hz_avg = 12345.0f; t.health.net_us = 1234567; t.health.imu_us = 999999;
+  t.imu.roll_std_deg = 123.0f; t.imu.pitch_std_deg = -5.0f;
   t.health.loop_us = 999999; t.health.loop_hz = 999.9f; t.health.main_us = 999999; t.health.est_us = 999999; t.health.astro_us = 99999;
   t.scope.tube_alt_deg = -90.0; t.scope.polaris_valid = true; t.scope.polaris_ha_deg = -179.99;
   t.target.valid = true; t.target_index = 1; t.target.ra_deg = 359.99999; t.target.dec_deg = -89.9;
@@ -801,7 +838,7 @@ TEST(ui_lines_never_overflow) {
   s.cfg.manual_lat_deg = -90.0; s.cfg.manual_lon_deg = -180.0; s.cfg.manual_alt_m = -1000.0f;
   s.cfg.utc_offset_min = -720; s.cfg.guide_tolerance_deg = 20.0f;
   // sub pages opened from each main item (-1 = none)
-  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][9] = {
+  static const int SUBS[SimpleGoToUi::MAIN_ITEMS][10] = {
     {1, -1},                          // Target menu : Mercury
     {-1}, {0, 1, 2, 3, 4, 5, 6, 7, -1},  // Polar Align ; Status screens
     {0, 1, 2, -1},                    // Calibration : Gyro, Accel, Mag

@@ -51,7 +51,7 @@ struct Settings {
   bool    manual_set;            // manual_lat/lon/alt were entered (DES-LOC-01)
 
   // Attitude filter and the sensor noise measured by the calibrations (0 = not measured)
-  uint8_t att_filter;            // ATT_FILTER_CF / ATT_FILTER_EKF
+  uint8_t att_filter;            // ATT_FILTER_CF / ATT_FILTER_EKF / ATT_FILTER_ACC
   float   gyro_sd[3];            // [deg/s]  Gyro Bias sd
   float   accel_sd[3];           // [m/s^2]  Accel 6-pos sd (mean over the six poses)
 
@@ -59,7 +59,9 @@ struct Settings {
   uint8_t bar_clock_local;
 };
 
-enum AttFilter : uint8_t { ATT_FILTER_CF = 0, ATT_FILTER_EKF = 1 };
+enum AttFilter : uint8_t { ATT_FILTER_CF = 0, ATT_FILTER_EKF = 1, ATT_FILTER_ACC = 2, ATT_FILTER_COUNT = 3 };
+// Short name shown on the screens
+inline const char* attFilterName(uint8_t f) { return f == ATT_FILTER_EKF ? "EKF" : (f == ATT_FILTER_ACC ? "Acc" : "CF"); }
 
 enum LocationMode : uint8_t { LOCATION_AUTO = 0, LOCATION_MANUAL = 1 };
 

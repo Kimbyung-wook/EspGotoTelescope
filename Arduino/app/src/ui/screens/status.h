@@ -19,31 +19,42 @@ public:
   void render(Frame& f, const UiContext& ctx, char blink) override;
 };
 
-// Accelerometer and gyro: raw sensor values, or with the calibration applied
-class AccGyroScreen : public InfoScreen {
+// One sensor, a page the dial scrolls (6 rows at a time):
+//   raw values (r), calibrated values (c), then the calibration in use
+//   Accel : bias (b), scale (s), noise sd (sd)   Gyro : bias (b), noise sd (sd)
+//   Mag   : offset (o), scale (s)
+class SensorScreen : public InfoScreen {
 public:
-  AccGyroScreen(const char* title, bool calibrated) : InfoScreen(title), calibrated_(calibrated) {}
+  enum Kind { ACCEL, GYRO, MAG };
+  static const int ROWS = 6;            // lines 2..7
+  SensorScreen(const char* title, Kind kind) : InfoScreen(title), kind_(kind) {}
+  void onEnter(UiContext& /*ctx*/) override { top_ = 0; }
+  void onRotate(int delta, UiContext& ctx) override;
   void render(Frame& f, const UiContext& ctx, char blink) override;
+  int lines() const { return kind_ == MAG ? 12 : (kind_ == ACCEL ? 15 : 12); }
 private:
-  bool calibrated_;
+  Kind kind_;
+  int top_ = 0;
 };
 
-class MagTempScreen : public InfoScreen {
+class TempScreen : public InfoScreen {
 public:
   using InfoScreen::InfoScreen;
   void render(Frame& f, const UiContext& ctx, char blink) override;
 };
 
-class ImuCalibStatusScreen : public InfoScreen {
-public:
-  using InfoScreen::InfoScreen;
-  void render(Frame& f, const UiContext& ctx, char blink) override;
-};
-
+// Attitude estimator: rows 2..4 the estimators (the dial picks the one in use,
+// Settings > Att filter; saved when leaving if changed), moving/static on the
+// right; rows 5..7 roll, pitch, yaw of the one in use with their moving sd.
 class AttEstScreen : public InfoScreen {
 public:
   using InfoScreen::InfoScreen;
+  void onEnter(UiContext& ctx) override { entered_with_ = ctx.state.cfg.att_filter; }
+  void onRotate(int delta, UiContext& ctx) override;
+  void onClick(ScreenManager& mgr, UiContext& ctx) override;
   void render(Frame& f, const UiContext& ctx, char blink) override;
+private:
+  int entered_with_ = 0;
 };
 
 // I2C devices that answered (the main loop scans while this is on top):

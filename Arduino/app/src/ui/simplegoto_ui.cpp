@@ -12,7 +12,7 @@ static const char* const MAIN_LABELS[SimpleGoToUi::MAIN_ITEMS] = {
 };
 
 static const char* const STATUS_LABELS[SimpleGoToUi::STATUS_ITEMS] = {
-  "GPS", "RawAcc/Gyro", "Calib.Acc/Gyro", "Mag/Temp", "IMU Calib", "Att.Estimator", "Health", "I2C Scan", "Back",
+  "GPS", "Accel", "Gyro", "Magneto", "Temp", "Att.Estimator", "Health", "I2C Scan", "Back",
 };
 
 static const char* const CALIB_LABELS[SimpleGoToUi::CALIB_ITEMS] = {
@@ -23,14 +23,14 @@ SimpleGoToUi::SimpleGoToUi()
   : target_menu_(MAIN_LABELS[0]),
     polar_align_(MAIN_LABELS[1]),
     gps_(STATUS_LABELS[0]),
-    acc_gyro_raw_(STATUS_LABELS[1], false),
-    acc_gyro_corr_(STATUS_LABELS[2], true),
-    mag_temp_(STATUS_LABELS[3]),
-    imu_calib_status_(STATUS_LABELS[4]),
+    accel_(STATUS_LABELS[1], SensorScreen::ACCEL),
+    gyro_(STATUS_LABELS[2], SensorScreen::GYRO),
+    magneto_(STATUS_LABELS[3], SensorScreen::MAG),
+    temp_(STATUS_LABELS[4]),
     att_est_(STATUS_LABELS[5]),
     health_(STATUS_LABELS[6]),
     i2c_scan_(STATUS_LABELS[7]),
-    status_targets_{&gps_, &acc_gyro_raw_, &acc_gyro_corr_, &mag_temp_, &imu_calib_status_, &att_est_, &health_, &i2c_scan_, nullptr},
+    status_targets_{&gps_, &accel_, &gyro_, &magneto_, &temp_, &att_est_, &health_, &i2c_scan_, nullptr},
     status_(MAIN_LABELS[2], STATUS_LABELS, status_targets_, STATUS_ITEMS),
     calib_targets_{&gyro_calib_, &accel_calib_, &mag_calib_, nullptr},
     calib_(MAIN_LABELS[3], CALIB_LABELS, calib_targets_, CALIB_ITEMS),

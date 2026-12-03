@@ -12,6 +12,7 @@
 #include "src/display/oled.h"
 #include "src/gps/gps.h"
 #include "src/util/stopwatch_us.h"
+#include "src/util/rate_meter.h"
 #include "src/util/loop_timer.h"
 #include "src/input/rotary.h"
 #include "src/sensors/imu.h"
@@ -59,6 +60,8 @@ static_assert(Frame::LINES == Oled::ROWS && Frame::COLS == Oled::COLS, "Frame an
 StopwatchUs perform_main;
 StopwatchUs perform_rest;
 StopwatchUs perform_imu;
+unsigned long net_us = 0;     // remote UI time of the last frame (publish + poll) [us]
+RateMeter<101> loop_rate;     // measured loop rate over the last 10 s (100 frames at 10 Hz)
 LoopTimer   loop_timer((unsigned long)(1000000.0f / hz));
 
 // One boot message per line (in 'frame'); when the screen is full the lines scroll
@@ -148,11 +151,13 @@ void readInputs(app::FrameInput& in) {
 
   in.imu = imu.data();
   in.health.loop_hz = hz;
+  in.health.loop_hz_avg = loop_rate.hz();
   in.health.loop_us = perform_rest.last() + perform_main.last();
   in.health.main_us = perform_main.last();
   in.health.disp_us = oled.printUs();
   in.health.gps_us  = gps.readUs();
   in.health.imu_us  = perform_imu.last();   // est_us / astro_us: timed by core
+  in.health.net_us  = net_us;               // remote UI, the frame before
   in.remote = remote::state();                 // status bar Wi-Fi mark
 #if VBAT_SENSE_ENABLE
   if (!battery.valid() || in.now_ms - battery_read_ms >= VBAT_PERIOD_MS) {
@@ -169,6 +174,7 @@ void readInputs(app::FrameInput& in) {
 
 void loop() {
   perform_main.start();
+  loop_rate.tick(micros());
   app::FrameInput in;
 
   // Inputs
@@ -196,7 +202,9 @@ void loop() {
   // Display
   oled.setPower(core.displayOn());   // Sleep: OLED off, phone still mirrors
   if (core.displayOn()) oled.print(frame.lines);
+  const unsigned long net_start = micros();
   remote::publish(frame);   // phone mirror (only when the lines changed)
+  unsigned long net_frame_us = micros() - net_start;
 
   // Save / Reset from the UI, then the outputs (tracking overrides the manual RRcmd;
   // calibration / Polar Align stop the motor)
@@ -218,8 +226,13 @@ void loop() {
   perform_rest.start();
   while (!loop_timer.due(micros())) {
     imu.sampleIfDue(micros());   // spread the IMU samples over the frame
-    remote::poll();   // HTTP / WebSocket (empty when REMOTE_UI_ENABLE is 0)
+#if REMOTE_UI_ENABLE
+    const unsigned long poll_start = micros();
+    remote::poll();   // HTTP / WebSocket
+    net_frame_us += micros() - poll_start;
+#endif
     yield();
   }
   perform_rest.stop();
+  net_us = net_frame_us;   // shown on Health next frame (NET)
 }

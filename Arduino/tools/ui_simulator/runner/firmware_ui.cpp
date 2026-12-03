@@ -79,12 +79,14 @@ app::FrameInput toInput(unsigned long now_ms, int delta, const InputSnapshot& in
 
   // Health: typical numbers from the board (the simulator does not time it)
   in.health.loop_hz = 10.0f;
+  in.health.loop_hz_avg = 9.98f;
   in.health.loop_us = 100000;
   in.health.main_us = 24300;
   in.health.disp_us = 21800;
   in.health.gps_us = 650;
   in.health.imu_us = 1250;
   in.health.est_us = 180;
+  in.health.net_us = 900;
   in.health.astro_us = 4000;   // targetState(Moon), about 4 ms at 160 MHz (tools/astro_bench measures it)
 
   in.phone_time = input.phone_time;

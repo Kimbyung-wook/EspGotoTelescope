@@ -45,6 +45,15 @@ void Core::step(const FrameInput& in, Frame& frame) {
   att_ekf_.update(t.imu.corr, still);
   if (micros_) est_us_ = micros_() - est_start;
   publishAttitude(t, st, att_est_, att_ekf_);
+  // spread of the estimate in use (Att.Estimator); a new estimator starts a new window
+  if (att_std_filter_ != st.cfg.att_filter) {
+    roll_std_.reset(); pitch_std_.reset();
+    att_std_filter_ = st.cfg.att_filter;
+  }
+  roll_std_.add(t.imu.roll_est_deg);
+  pitch_std_.add(t.imu.pitch_est_deg);
+  t.imu.roll_std_deg = roll_std_.stddev();
+  t.imu.pitch_std_deg = pitch_std_.stddev();
   t.imu.still = still;
 
   // Phone time from the remote UI page (DES-LOC-05), then position and time in use

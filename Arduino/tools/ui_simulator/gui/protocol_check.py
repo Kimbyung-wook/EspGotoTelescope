@@ -106,9 +106,13 @@ def main():
         c.click(); c.step()                  # 3Status
         c.rotate(1); c.step()
         c.click()
-        f = c.step()                         # RawAcc/Gyro
+        f = c.step()                         # Accel
         check(f["lines"][0] == "T 23:59:58.9 V 12.60", "status bar shows GPS time", f)
-        check(f["lines"][7] == "Wz     -12.50000 dps", "Wz on RawAcc/Gyro screen", f)
+        c.click(); c.step()
+        c.rotate(1); c.step()
+        c.click()
+        f = c.step()                         # Gyro
+        check(f["lines"][4] == "rWz  -12.50000 dps", "Wz on Gyro screen", f)
         c.click(); c.step()
 
         # reset with failing devices

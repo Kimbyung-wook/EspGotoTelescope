@@ -3,6 +3,8 @@
 #include "../app/src/estimation/attitude_estimator.h"
 #include "../app/src/estimation/attitude_ekf.h"
 #include "../app/src/estimation/still_detector.h"
+#include "../app/src/estimation/moving_std.h"
+#include "../app/src/util/rate_meter.h"
 #include "../app/src/app/loop_logic.h"
 
 using namespace cal;
@@ -312,6 +314,37 @@ TEST(attitude_in_use_follows_the_setting) {
   CHECK_NEAR(t.imu.roll_cf_deg, 0.0, 1e-4);
 }
 
+// Acc: the tilt from gravity alone, no filtering
+TEST(attitude_in_use_can_be_gravity_only) {
+  AttitudeEstimator cf; cf.begin(1.0f, 0.1f);
+  AttitudeEkf ekf; ekf.begin(0.1f);
+  Telemetry t;
+  UiState st;
+  t.imu.roll_acc_deg = 2.5f; t.imu.pitch_acc_deg = -7.0f;
+  st.cfg.att_filter = config::ATT_FILTER_ACC;
+  app::publishAttitude(t, st, cf, ekf);
+  CHECK_NEAR(t.imu.roll_est_deg, 2.5, 1e-6);
+  CHECK_NEAR(t.imu.pitch_est_deg, -7.0, 1e-6);
+  CHECK_STR(config::attFilterName(config::ATT_FILTER_ACC), "Acc");
+}
+
+// Moving sd over the last N samples; older ones fall out of the window
+TEST(moving_std_window) {
+  MovingStd<4> m;
+  CHECK(m.stddev() == 0.0f);
+  m.add(10.0f);
+  CHECK(m.stddev() == 0.0f);
+  m.add(12.0f);
+  CHECK_NEAR(m.stddev(), 1.41421356, 1e-5);       // sd of {10, 12}
+  m.add(10.0f); m.add(12.0f);
+  CHECK_NEAR(m.stddev(), 1.15470054, 1e-5);       // {10, 12, 10, 12}
+  for (int i = 0; i < 4; i++) m.add(100.0f);      // window full of the same value
+  CHECK_NEAR(m.stddev(), 0.0, 1e-6);
+  CHECK_NEAR(m.mean(), 100.0, 1e-6);
+  m.reset();
+  CHECK(m.count() == 0);
+}
+
 /******************************************************************/
 // Still detection and the still mode of both filters
 namespace {
@@ -478,4 +511,16 @@ TEST(mag_calibration_applied_in_correct_imu) {
   CHECK_NEAR(t.imu.corr.mx, 20.0, 1e-6);
   CHECK_NEAR(t.imu.corr.my, -10.0, 1e-6);
   CHECK_NEAR(t.imu.corr.mz, 2.0, 1e-6);
+}
+
+// Loop rate measured over a moving window of frame start times
+TEST(rate_meter_measures_the_loop) {
+  RateMeter<101> r;
+  CHECK(r.hz() == 0.0f);
+  unsigned long t = 4294000000UL;                  // wraps through 0 on the way
+  for (int i = 0; i < 300; i++) { r.tick(t); t += 100200; }   // 100.2 ms frames
+  CHECK_NEAR(r.hz(), 9.98004, 1e-4);
+  RateMeter<5> s;
+  s.tick(0); s.tick(50000);
+  CHECK_NEAR(s.hz(), 20.0, 1e-4);                  // before the window is full
 }

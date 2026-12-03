@@ -36,9 +36,14 @@ inline void publishAttitude(Telemetry& t, const UiState& st,
   t.imu.roll_ekf_sd_deg = ekf.rollSdDeg();
   t.imu.pitch_ekf_sd_deg = ekf.pitchSdDeg();
   for (int i = 0; i < 3; i++) t.imu.ekf_bias_dps[i] = ekf.biasDps(i);
-  const bool use_ekf = st.cfg.att_filter == config::ATT_FILTER_EKF;
-  t.imu.roll_est_deg = use_ekf ? t.imu.roll_ekf_deg : t.imu.roll_cf_deg;
-  t.imu.pitch_est_deg = use_ekf ? t.imu.pitch_ekf_deg : t.imu.pitch_cf_deg;
+  switch (st.cfg.att_filter) {
+    case config::ATT_FILTER_EKF:
+      t.imu.roll_est_deg = t.imu.roll_ekf_deg; t.imu.pitch_est_deg = t.imu.pitch_ekf_deg; break;
+    case config::ATT_FILTER_ACC:            // gravity only, no filtering (for comparison)
+      t.imu.roll_est_deg = t.imu.roll_acc_deg; t.imu.pitch_est_deg = t.imu.pitch_acc_deg; break;
+    default:
+      t.imu.roll_est_deg = t.imu.roll_cf_deg; t.imu.pitch_est_deg = t.imu.pitch_cf_deg; break;
+  }
 }
 
 // A clock set to 'jd' at millis() 'set_ms', running with millis(): jd_ut and the

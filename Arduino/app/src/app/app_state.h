@@ -65,6 +65,9 @@ struct ImuState {
   float roll_ekf_sd_deg = 0.0f, pitch_ekf_sd_deg = 0.0f;  // its 1 sigma
   float ekf_bias_dps[3] = {0.0f, 0.0f, 0.0f};       // gyro bias left (EKF state)
   bool  still = false;                              // StillDetector: motor stopped, tube at rest
+  // Standard deviation of the estimate in use over the last ATT_STD_FRAMES frames
+  // (restarts when the estimator changes)
+  float roll_std_deg = 0.0f, pitch_std_deg = 0.0f;
 };
 
 // Power (src/sensors/battery.h): status bar shows "V --.--" until measured
@@ -75,8 +78,10 @@ struct PowerState {
 
 // Loop timing [us]
 struct HealthState {
-  float loop_hz = 10.0f;
+  float loop_hz = 10.0f;                    // set rate
+  float loop_hz_avg = 0.0f;                 // measured, 10 s moving average
   unsigned long loop_us = 0, main_us = 0, disp_us = 0, gps_us = 0, imu_us = 0, est_us = 0, astro_us = 0;
+  unsigned long net_us = 0;                 // remote UI: page/WebSocket service and screen push, per frame
 };
 
 struct Telemetry {

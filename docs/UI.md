@@ -74,7 +74,7 @@ Main Menu
 ├─ 1Target ────────── Moon / Mercury / Venus / Mars / Jupiter / Saturn / Quit
 │                     └─ 대상 화면: 대상·경통 좌표, dRA/dDEC 안내, Track / Rate / Offset / Sync / Back
 ├─ 2Polar Align ───── 고도 오차, 북극성 위치, Confirm aligned / Back
-├─ 3Status ────────── GPS / RawAcc/Gyro / Calib.Acc/Gyro / Mag/Temp / IMU Calib / Att.Estimator / Health / I2C Scan / Back
+├─ 3Status ────────── GPS / Accel / Gyro / Magneto / Temp / Att.Estimator / Health / I2C Scan / Back
 ├─ 4Calibration ───── Gyro Bias / Accel 6-pos / Mag / Back
 ├─ 5Settings ──────── RAduty = RRcmd / Location > / Time > / Motor dir / Guide tol / Att filter / Save / Reset defaults / Back
 │                     ├─ Location: Mode / Lat / Lon / Alt / Copy GPS fix / Save / Back
@@ -175,10 +175,10 @@ State: adjust            ← adjust / ALT OK. AZ: Polaris / ALIGNED
 ```
 *3Status
 >GPS
- RawAcc/Gyro
- Calib.Acc/Gyro
- Mag/Temp
- IMU Calib
+ Accel
+ Gyro
+ Magneto
+ Temp
  Att.Estimator
  Health                 ← 스크롤해서 보임
  I2C Scan
@@ -187,35 +187,54 @@ State: adjust            ← adjust / ALT OK. AZ: Polaris / ALIGNED
 각 화면은 정보만 보여 주고, 클릭하면 3Status로 돌아갑니다.
 
 ```
-*GPS                     *RawAcc/Gyro             *Mag/Temp
-Date: 2026/11/21         Ax    XXXX.XXXXX mpss    Mx   XXXX.XXXXX uT
-Time:   12:00:05.400     Ay    XXXX.XXXXX mpss    My   XXXX.XXXXX uT
-  GPS Sat  8             Az    XXXX.XXXXX mpss    Mz   XXXX.XXXXX uT
-Pos GPS  Time GPS        Wx    XXXX.XXXXX dps     Temp XXXX.XXXXX 'c
- N  37.56650000 DEG      Wy    XXXX.XXXXX dps     |M|  XXXX.XXXXX uT
- E 126.97800000 DEG      Wz    XXXX.XXXXX dps
+*GPS                     *Temp
+Date: 2026/11/21         Temp   25.50000 'c
+Time:   12:00:05.400
+  GPS Sat  8
+Pos GPS  Time GPS
+ N  37.56650000 DEG
+ E 126.97800000 DEG
 ```
+**Accel / Gyro / Magneto**: 센서 하나를 한 페이지로 봅니다. 처음에는 원시값(`r`) 세 줄 위에 보정값(`c`) 세 줄이 보이고, 다이얼을 돌리면 지금 쓰는 보정 계수까지 내려갑니다(맨 아래에서 멈춤).
+```
+*Accel                   (아래로 돌리면)           *Magneto |M|  49.612
+rAx   +0.12000 mpss      bAx   +0.12000 mpss      rMx  +23.40000 uT
+rAy   -0.08000 mpss      bAy   -0.08000 mpss      rMy  -41.20000 uT
+rAz   +9.80665 mpss      bAz   +0.25000 mpss      rMz   +5.00000 uT
+cAx   +0.00000 mpss      sAx    1.01000           cMx  +11.40000 uT
+cAy   +0.00000 mpss      sAy    0.99000           cMy  -11.20000 uT
+cAz   +9.79000 mpss      sAz    1.02000           cMz   +0.00000 uT
+```
+| 화면 | 줄 (위에서부터 3줄씩) |
+|---|---|
+| Accel | `r` 원시값, `c` 보정값 `(a − b) / s`, `b` 바이어스(m/s²), `s` 배율, `sd` 잡음 표준편차(EKF에 씀) |
+| Gyro | `r` 원시값, `c` 보정값 `w − b`, `b` 바이어스(°/s), `sd` 잡음 표준편차(EKF에 씀) |
+| Magneto | `r` 원시값, `c` 보정값 `(m − o) / s`, `o` 오프셋(µT), `s` 배율 |
+
 - GPS 화면 4번째 줄은 Fix 상태(NoFix/GPS/DGPS)와 위성 수입니다. 3초 넘게 GPS에서 NMEA 문장이 오지 않으면(배선 끊김, 전원) 줄 끝에 `NoLink`가 붙습니다(예: `  GPS Sat  8 NoLink`). 이때 날짜·시각·좌표는 마지막으로 받은 값이고, 위치·시각 출처로는 쓰지 않습니다(5번째 줄이 `LAST`/`MAN`/`---`로 바뀜. Location의 `Copy GPS fix`도 `(none)`).
 - GPS 화면 5번째 줄은 지금 쓰는 위치 출처(`GPS`/`LAST`/`MAN`/`---`)와 시각 출처(`GPS`/`MAN`/`PHN`/`---`)입니다(DES-LOC-01).
-- Mag/Temp의 `|M|`은 지자기 보정(4Calibration → Mag)을 적용한 자기장 세기입니다. 보정이 맞으면 경통을 어느 쪽으로 돌려도 거의 같습니다(한국 약 50 µT).
-- RawAcc/Gyro, Mag/Temp의 Mx~Temp는 보정 전 원시값입니다. **Calib.Acc/Gyro**는 같은 배치로 보정을 적용한 값(자이로 바이어스를 빼고, 가속도는 `(a − 바이어스) / 배율`)을 보여 줍니다. 자세 추정에 들어가는 값이 이것입니다.
+- Magneto 제목 줄의 `|M|`은 보정된 자기장 세기입니다. 보정이 맞으면 경통을 어느 쪽으로 돌려도 거의 같습니다(한국 약 50 µT).
+- 보정값(`c`)이 자세 추정에 들어가는 값입니다. 보정 계수는 4Calibration에서 `Apply`한 값입니다.
 
 ```
-*IMU Calib               *Att.Estimator           *Health
-Ax b +0.1250 s1.0100     still   roll    pitch    Loop XXXXXX/XXX.XHz
-Ay b +0.0000 s1.0000     *CF +1.50000 -30.2500    MAIN XXXXXX
-Az b +0.0000 s1.0000      EKF+1.25000 -30.0000    DISP XXXXXX
-bWx  XXXX.XXXXX dps       Acc+1.00000 -29.7500    GPS  XXXXXX
-bWy  XXXX.XXXXX dps       sd +0.05000 +0.06250    IMU  XXXXXX
-bWz  XXXX.XXXXX dps      W +0.50 -0.25+12.00      EST  XXXXXX AST XXXXX
+*Att.Estimator           *Health
+>CF            static    Hz 10.0 avg10s  9.98
+ EKF                     MAIN  24300 LP 100000
+ Acc                     DISP  21800
+R sd0.0012 +1.50000      GPS    650
+P sd0.0008 -30.2500      IMU   1250 NET   900
+Y sd   ---      ---      EST    180 AST  4000
 ```
-- IMU Calib: 가속도 바이어스(b, m/s²)와 배율(s), 자이로 바이어스(°/s). 4Calibration에서 적용한 값입니다.
-- Att.Estimator: 두 자세 추정기의 Roll/Pitch[°]를 나란히 보여 줍니다. 둘 다 매 프레임 돌고, `*`가 붙은 쪽이 지향·극축 정렬에 쓰입니다(5Settings의 `Att filter`).
-  - 첫 줄 `still` / `moving`: 정지 감지 상태입니다. RA 모터가 멈춰 있고 경통이 1초 동안 가만히 있으면 `still`이 되고, 두 필터가 정지 모드로 바뀝니다([ATTITUDE_EKF.md](ATTITUDE_EKF.md) 4절). 추적 중에는 항상 `moving`입니다.
-  - `CF`: 상보필터(τ = 1 s). `EKF`: 확장 칼만 필터([ATTITUDE_EKF.md](ATTITUDE_EKF.md)).
-  - `Acc`: 가속도만으로 구한 기울기. `sd`: EKF가 스스로 추정한 1σ 오차.
-  - `W`: 보정된 각속도 Wx Wy Wz[°/s]. 입력은 보정된 가속도·자이로입니다(DES-ATT-01).
-- Health: 구간별 실행 시간[µs]. AST는 마지막 천체 계산 시간입니다.
+- **Att.Estimator**: 지금 쓰는 자세 추정기 하나의 값만 봅니다.
+  - 2~4번째 줄은 추정기 목록입니다. **다이얼을 돌리면 쓰는 추정기가 바로 바뀝니다**(5Settings의 `Att filter`와 같은 값). 클릭하면 나가고, 바뀌었으면 그때 저장합니다.
+    - `CF`: 상보필터(τ = 1 s). `EKF`: 확장 칼만 필터([ATTITUDE_EKF.md](ATTITUDE_EKF.md)). `Acc`: 가속도만으로 구한 기울기(거르지 않음, 비교용).
+    - 세 추정기는 늘 같이 돌고, 고른 것이 지향·극축 정렬에 쓰입니다.
+  - 2번째 줄 오른쪽 `static` / `moving`: 정지 감지 상태입니다. RA 모터가 멈춰 있고 경통이 1초 동안 가만히 있으면 `static`이 되고, CF·EKF가 정지 모드로 바뀝니다([ATTITUDE_EKF.md](ATTITUDE_EKF.md) 4절). 추적 중에는 항상 `moving`입니다.
+  - 5~7번째 줄은 Roll / Pitch / Yaw[°]입니다. 왼쪽 `sd`는 최근 50프레임(5초) 이동 창의 표준편차로, 값이 얼마나 흔들리는지 보여 줍니다. 추정기를 바꾸면 창을 새로 채웁니다.
+  - **Yaw는 아직 `---`입니다.** 방위 추정(지자기 + EKF, DES-ATT-02)을 만든 뒤 나옵니다.
+- **Health**: 2번째 줄은 설정 주기와 **실제로 잰 주기**(최근 10초, 100프레임의 시작 시각으로 구한 평균 Hz)입니다. 나머지는 구간별 실행 시간[µs]입니다.
+  - `LP`: 한 루프 전체(일 + 남는 시간). `MAIN`: 일하는 부분. `DISP`: OLED. `GPS`, `IMU`: 센서 읽기. `EST`: 자세 추정. `AST`: 마지막 천체 계산.
+  - `NET`: 원격 UI(Wi-Fi) 시간입니다. 화면을 폰으로 보내는 시간과, 다음 프레임까지 기다리는 동안 HTTP·WebSocket을 처리한 시간을 합칩니다. 원격 UI를 끈 빌드에서는 0입니다.
 
 ```
 *I2C Scan    3 found      *I2C Scan
@@ -294,7 +313,7 @@ RAduty   +187.5 PWM     ← 항성시 속도에 해당하는 RA 듀티 (0 = 보�
  Time >
  Motor dir Normal       ← 클릭하면 Normal ↔ Reverse (배선 방향)
  Guide tol  1.00 deg    ← 클릭하면 편집 (0.1° 단위, 0.1~20°)
- Att filter CF          ← 클릭하면 CF ↔ EKF (지향에 쓸 자세 추정기)
+ Att filter CF          ← 클릭하면 CF → EKF → Acc (지향에 쓸 자세 추정기, Att.Estimator에서도 고름)
  Save                   ← 지금 값들을 저장
  Reset defaults         ← 클릭하면 'Reset? click again', 한 번 더 누르면 기본값으로 되돌리고 저장 (돌리면 취소)
  Back
@@ -363,8 +382,8 @@ OLED를 끕니다(SSD1306 display off). 폰 원격 UI에는 상태바만 남은 
 | 방위(dAZ), 지향 방법 A | DES-PA-02, DES-PNT-01, 03: 지자기 방위 | 지자기(DES-MAG) 전이라 `--- no mag`. 지향은 늘 방법 B(중력), 정렬 확인 전에는 `?` |
 | 정렬 OK | DES-PA-04: 고도와 방위 | 고도만 |
 | Calibration | Gyro, Accel, Mag | Mag는 구 맞춤 hard iron만(soft iron 없음) |
-| Mag/Temp | DES-MAG-03: 방위 HEAD | 온도와 보정된 `|M|` 표시, 방위 없음 |
-| Att.Estimator | DES-ATT-03: Yaw | Roll/Pitch만(CF·EKF 비교) |
+| Magneto | DES-MAG-03: 방위 HEAD | 원시·보정값과 `|M|`, 방위 없음 |
+| Att.Estimator | DES-ATT-03: Yaw | 고른 추정기의 Roll/Pitch와 이동 sd, Yaw는 `---` |
 | Settings | DES-CFG-05: 자편각 | 자편각 없음(DES-MAG-02) |
 | 숫자 서식 | `%9.4f` | 대부분 `%10.5f` |
 

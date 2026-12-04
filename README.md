@@ -92,3 +92,4 @@ docs/             요구사항, 설계, 화면, 로드맵
 | [REMOTE_UI_PLAN.md](docs/REMOTE_UI_PLAN.md) | 폰 원격 UI |
 | [IRAM.md](docs/IRAM.md) | ESP8266 IRAM 사용량 |
 | [VERSION.md](docs/VERSION.md) | 버전 기록 |
+| [VERIFY_LOG.md](docs/VERIFY_LOG.md) | 실물 확인 기록(요구사항 상태 칸 "확인"의 근거) |

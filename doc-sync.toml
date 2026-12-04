@@ -1,0 +1,63 @@
+# doc-sync 설정 (C:\Users\user\.claude\skills\doc-sync). 이 파일이 있는 폴더 기준으로 경로를 읽는다.
+# 점검: python ~/.claude/skills/doc-sync/scripts/doc_check.py --config doc-sync.toml
+# 변경 기록은 docs/VERSION.md가 맡고 미반영(☐) 줄 규칙은 쓰지 않으므로 [changelog] 절은 없다.
+
+[project]
+root = "."
+language = "ko"
+default_role = "PM"        # 아래 roles에 안 걸린 파일(doc-sync.toml 등)
+
+# 파일 ↔ 담당 역할. 위에서부터 첫 일치. glob의 *는 /도 넘는다.
+[[roles]]
+role = "문서"
+globs = ["*.md", "docs/*"]
+
+[[roles]]
+role = "개발"
+globs = ["Arduino/*"]
+
+# 요구사항 문서: 2절 표(첫 칸이 REQ 식별자)의 상태 칸.
+# 4절 추적표는 첫 칸을 **REQ-…**(굵게)로 써서 이 점검에서 빠지게 함(마지막 칸이 상태가 아님).
+[requirements]
+path = "docs/REQUIREMENTS.md"
+id_pattern = 'REQ-[A-Z]+-\d+'
+status_column = -1                # 마지막 칸
+segment_separator = " · "         # 예: "확인 DESK · 있음 (v0.2.0)". 첫 조각만 대조
+confirm_prefixes = ["확인"]
+
+# 확인 기록(실물 확인의 근거)
+[verify_log]
+path = "docs/VERIFY_LOG.md"
+results = ["통과", "부분", "실패"]
+checked_results = ["통과", "부분"]
+unknown_date = "이전"
+columns = { date = 0, target = 1, ids = 2, scope = 3, result = 4, note = 5 }
+
+# 확인 대상
+#   DESK  : 책상 위 보드(NodeMCU + 센서 + OLED, 경통·모터 없음)
+#   SCOPE : 경통에 단 뒤(RA 모터, 하늘)
+[targets]
+names = ["DESK", "SCOPE"]
+short_prefixes = []
+
+[verify_matrix]
+region = "verify_matrix"
+
+# 원격 UI 페이지 헤더가 web/index.html과 같은지
+[[generated]]
+name = "remote_page"
+command = ["{python}", "Arduino/scripts/gen_remote_page.py", "--check"]
+timeout = 60
+
+# 집계 문서: 기준 날짜가 마지막 커밋보다 오래되면 주의
+[[aggregates]]
+name = "ROADMAP 기준일"
+path = "docs/ROADMAP.md"
+pattern = '^(\d{4}-\d{2}-\d{2}), v\d'
+required = true
+
+[[aggregates]]
+name = "REQUIREMENTS 구현 상태"
+path = "docs/REQUIREMENTS.md"
+pattern = '## 6\. 구현 상태 \((\d{4}-\d{2}-\d{2})'
+required = true
